@@ -10,6 +10,8 @@ let project = Project(
             "DEVELOPMENT_TEAM": "227P6C5P6V",
             "CODE_SIGN_STYLE": "Automatic",
             "SWIFT_VERSION": "5.0",
+            "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
+            "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
         ]
     ),
     targets: [
