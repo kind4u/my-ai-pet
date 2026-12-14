@@ -507,6 +507,12 @@
       "verify_jwt": true,
       "import_map": "./functions/chat/deno.json",
       "entrypoint": "./functions/chat/index.ts"
+    },
+    "guard-test": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/guard-test/deno.json",
+      "entrypoint": "./functions/guard-test/index.ts"
     }
   }
 }

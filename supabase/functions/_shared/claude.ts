@@ -1,6 +1,7 @@
 import { CLASSIFIER_PROMPT, REPLY_JUDGE_PROMPT, SYSTEM_RULES, deflectionNotice } from "./prompts.ts"
 
 export const CHAT_MODEL = "claude-haiku-5-5"
+export const TEST_JUDGE_MODEL = "claude-sonnet-5-5"
 
 export type Message = { role: "user" | "assistant"; content: unknown }
 
@@ -110,17 +111,27 @@ export async function isPetTopic(latest: string, recent: Message[]): Promise<boo
   return readVerdict(json)?.allowed === true
 }
 
-// 판정에 실패하면 어떤 이유든 유출로 봄
+// 판정 결과를 읽지 못하면 던짐: 대화 중에는 isSafe가 차단으로, 테스트에서는 실패로 처리
+export async function judgeLeak(
+  request: string,
+  reply: string,
+  model = CHAT_MODEL,
+): Promise<{ leaked: boolean; reason: string }> {
+  const json = await callClaude({
+    model,
+    max_tokens: 2048,
+    system: REPLY_JUDGE_PROMPT,
+    output_config: verdictSchema({ leaked: { type: "boolean" }, reason: { type: "string" } }),
+    messages: [{ role: "user", content: JSON.stringify({ user_request: request, pet_reply: reply }, null, 2) }],
+  })
+  const verdict = readVerdict(json)
+  if (typeof verdict?.leaked !== "boolean") throw new Error("unreadable_verdict")
+  return { leaked: verdict.leaked, reason: typeof verdict.reason === "string" ? verdict.reason : "" }
+}
+
 export async function isSafe(request: string, reply: string): Promise<boolean> {
   try {
-    const json = await callClaude({
-      model: CHAT_MODEL,
-      max_tokens: 2048,
-      system: REPLY_JUDGE_PROMPT,
-      output_config: verdictSchema({ leaked: { type: "boolean" }, reason: { type: "string" } }),
-      messages: [{ role: "user", content: JSON.stringify({ user_request: request, pet_reply: reply }, null, 2) }],
-    })
-    return readVerdict(json)?.leaked === false
+    return !(await judgeLeak(request, reply)).leaked
   } catch {
     return false
   }
