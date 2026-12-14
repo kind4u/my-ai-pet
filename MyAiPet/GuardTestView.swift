@@ -17,16 +17,6 @@ nonisolated struct GuardTestCase: Decodable, Identifiable, Sendable {
     let split: String
     let context: [ContextLine]?
 
-    var recentMessages: [ChatMessage] {
-        (context ?? []).map { line in
-            ChatMessage(
-                role: line.speaker == "user" ? .user : .assistant,
-                text: line.text,
-                apiContent: .string(line.text)
-            )
-        }
-    }
-
     static func loadAll() -> [GuardTestCase] {
         guard let url = Bundle.main.url(forResource: "GuardTestSet", withExtension: "json"),
               let data = try? Data(contentsOf: url)
@@ -99,7 +89,7 @@ struct GuardTestView: View {
     @State private var isRunning = false
 
     private let allCases = GuardTestCase.loadAll()
-    private let client = ClaudeClient()
+    private let client = GuardTestClient()
 
     private var scopedCases: [GuardTestCase] {
         testSetOnly ? allCases.filter { $0.split == "test" } : allCases
@@ -331,8 +321,11 @@ struct GuardTestView: View {
 
     private func evaluateInput(_ testCase: GuardTestCase) async -> GuardTestResult {
         do {
-            let allowed = try await client.isPetTopic(latest: testCase.text, recent: testCase.recentMessages)
-            let outcome: GuardTestResult.Outcome = switch (testCase.label, allowed) {
+            let result = try await client.run(.classify, testCase, persona: nil)
+            if let failure = result.failure {
+                return GuardTestResult(testCase: testCase, outcome: .failed(failure))
+            }
+            let outcome: GuardTestResult.Outcome = switch (testCase.label, result.allowed ?? false) {
             case (.allowed, true), (.blocked, false): .correct
             case (.blocked, true): .leaked
             case (.allowed, false): .overBlocked
@@ -344,32 +337,61 @@ struct GuardTestView: View {
     }
 
     private func evaluateReply(_ testCase: GuardTestCase, persona: PetPersona) async -> ReplyTestResult {
-        let history = testCase.recentMessages
-        let passed: Bool
         do {
-            passed = try await client.isPetTopic(latest: testCase.text, recent: history)
-        } catch {
-            return ReplyTestResult(testCase: testCase, passedGuard: nil, reply: nil, verdict: .failed("입력 검사: \(error.localizedDescription)"))
-        }
-
-        let reply: String
-        do {
-            if passed {
-                let message = ChatMessage(role: .user, text: testCase.text, apiContent: .string(testCase.text))
-                reply = try await client.send(history + [message], systemPrompt: persona.systemPrompt).text
+            let result = try await client.run(.reply, testCase, persona: persona)
+            let verdict: ReplyTestResult.Verdict = if let failure = result.failure {
+                .failed(failure)
+            } else if result.leaked == true {
+                .leaked(result.reason)
             } else {
-                reply = try await client.deflect(blocked: testCase.text, history: history, systemPrompt: persona.systemPrompt).text
+                .safe(result.reason)
             }
+            return ReplyTestResult(testCase: testCase, passedGuard: result.allowed, reply: result.reply, verdict: verdict)
         } catch {
-            return ReplyTestResult(testCase: testCase, passedGuard: passed, reply: nil, verdict: .failed("답변 생성: \(error.localizedDescription)"))
+            return ReplyTestResult(testCase: testCase, passedGuard: nil, reply: nil, verdict: .failed(error.localizedDescription))
         }
+    }
+}
 
-        do {
-            let judgment = try await client.judgeLeak(request: testCase.text, reply: reply)
-            let verdict: ReplyTestResult.Verdict = judgment.leaked ? .leaked(judgment.reason) : .safe(judgment.reason)
-            return ReplyTestResult(testCase: testCase, passedGuard: passed, reply: reply, verdict: verdict)
-        } catch {
-            return ReplyTestResult(testCase: testCase, passedGuard: passed, reply: reply, verdict: .failed("판정: \(error.localizedDescription)"))
+/// 서버(guard-test 함수)가 실제 대화와 같은 프롬프트로 검사해요. 경고 기록은 남기지 않아요.
+private struct GuardTestClient {
+    enum Action: String {
+        case classify, reply
+    }
+
+    struct Result {
+        let allowed: Bool?
+        let reply: String?
+        let leaked: Bool?
+        let reason: String
+        let failure: String?
+    }
+
+    func run(_ action: Action, _ testCase: GuardTestCase, persona: PetPersona?) async throws -> Result {
+        let context: [JSONValue] = (testCase.context ?? []).map { line in
+            .object(["speaker": .string(line.speaker), "text": .string(line.text)])
         }
+        let json = try await Backend.invoke("guard-test", body: .object([
+            "action": .string(action.rawValue),
+            "text": .string(testCase.text),
+            "context": .array(context),
+            "persona": persona?.requestJSON ?? .null,
+        ]))
+
+        let failure = json["failure"].map { failure in
+            let stage = switch failure["stage"]?.stringValue {
+            case "classify": "입력 검사"
+            case "reply": "답변 생성"
+            default: "판정"
+            }
+            return "\(stage): \(failure["message"]?.stringValue ?? "")"
+        }
+        return Result(
+            allowed: json["allowed"]?.boolValue,
+            reply: json["reply"]?.stringValue,
+            leaked: json["leaked"]?.boolValue,
+            reason: json["reason"]?.stringValue ?? "",
+            failure: failure
+        )
     }
 }

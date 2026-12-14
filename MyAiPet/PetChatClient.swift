@@ -20,12 +20,6 @@ struct PetChatClient {
         let historyJSON: [JSONValue] = history.map { message in
             .object(["role": .string(message.role.rawValue), "content": message.apiContent])
         }
-        let personaJSON: JSONValue = .object([
-            "name": .string(persona.name),
-            "ageMonths": .int(persona.ageMonths),
-            "temperament": persona.temperament.map { .string($0.rawValue) } ?? .null,
-            "address": persona.address.map { .string($0.rawValue) } ?? .null,
-        ])
         let situationJSON: JSONValue = .object([
             "startedAt": .string(situation.now.ISO8601Format()),
             "lastChatAt": situation.lastChatAt.map { .string($0.ISO8601Format()) } ?? .null,
@@ -36,7 +30,7 @@ struct PetChatClient {
             "message": .string(message),
             "history": .array(historyJSON),
             "sendsHistory": .bool(sendsHistory),
-            "persona": personaJSON,
+            "persona": persona.requestJSON,
             "situation": situationJSON,
         ]))
 
@@ -45,7 +39,7 @@ struct PetChatClient {
             let content = json["content"] ?? .array([])
             return .reply(
                 ClaudeReply(
-                    text: ClaudeClient.text(of: content),
+                    text: content.joinedText,
                     content: content,
                     inputTokens: json["inputTokens"]?.intValue ?? 0,
                     outputTokens: json["outputTokens"]?.intValue ?? 0
@@ -66,5 +60,17 @@ struct PetChatClient {
         default:
             throw ClaudeError.unexpectedResponse
         }
+    }
+}
+
+extension PetPersona {
+    /// 서버가 이 값으로 성격 프롬프트를 만들어요.
+    var requestJSON: JSONValue {
+        .object([
+            "name": .string(name),
+            "ageMonths": .int(ageMonths),
+            "temperament": temperament.map { .string($0.rawValue) } ?? .null,
+            "address": address.map { .string($0.rawValue) } ?? .null,
+        ])
     }
 }

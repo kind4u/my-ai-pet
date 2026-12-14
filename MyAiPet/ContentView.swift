@@ -252,11 +252,6 @@ private struct ProfileEditor: View {
                 } footer: {
                     Text(draft.effectiveTemperament.attitude)
                 }
-                Section("이 설정으로 만들어지는 성격 프롬프트") {
-                    Text(draft.systemPrompt)
-                        .font(.callout)
-                        .textSelection(.enabled)
-                }
             }
             .navigationTitle(isInitialSetup ? "우리 강아지 소개하기" : "🐶 \(draft.safeName)")
             .toolbar {
