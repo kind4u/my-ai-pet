@@ -3,3 +3,9 @@ xcuserdata/
 .DS_Store
 build/
 DerivedData/
+
+# Tuist가 생성하는 파일 (Project.swift에서 다시 만들 수 있어요)
+*.xcodeproj
+*.xcworkspace
+Derived/
+Configs/Secrets.xcconfig
