@@ -10,10 +10,9 @@ struct ContentView: View {
     @State private var isEditingProfile = false
     @State private var needsSetup = PetPersona.loadSaved() == nil
     @State private var isShowingGuardTest = false
-    @State private var strikes = StrikeTracker()
     @State private var situation: ChatSituation?
 
-    private let client = ClaudeClient()
+    private let client = PetChatClient()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -123,36 +122,30 @@ struct ContentView: View {
         let situation = situation ?? ChatSituation(now: .now, lastChatAt: ChatActivity.lastChatAt)
         self.situation = situation
         ChatActivity.lastChatAt = .now
-        let systemPrompt = persona.prompt(in: situation)
-
-        if let remaining = strikes.cooldownRemaining() {
-            markBlocked(userMessage)
-            appendFixedReply(
-                persona.cooldownReply,
-                usage: "막힌 메시지가 많아서 \(Int((remaining / 60).rounded(.up)))분 동안 답하지 않아요"
-            )
-            return
-        }
+        let sendsHistory = sendsHistory
 
         isSending = true
         Task {
             defer { isSending = false }
             do {
-                let watching = strikes.isWatching()
+                let outcome = try await client.send(
+                    text,
+                    history: history,
+                    sendsHistory: sendsHistory,
+                    persona: persona,
+                    situation: situation
+                )
 
-                guard try await client.isPetTopic(latest: text, recent: Array(history.suffix(6))) else {
+                switch outcome {
+                case .reply(let reply, let watched):
+                    messages.append(ChatMessage(
+                        role: .assistant,
+                        text: reply.text,
+                        apiContent: reply.content,
+                        usage: "입력 \(reply.inputTokens) · 출력 \(reply.outputTokens) 토큰" + (watched ? " · 출력 검사함" : "")
+                    ))
+                case .deflected(let replyText):
                     markBlocked(userMessage)
-                    strikes.record()
-                    let context = sendsHistory ? history : []
-                    let reply = try? await client.deflect(blocked: text, history: context, systemPrompt: systemPrompt)
-                    guard let replyText = reply?.text, !replyText.isEmpty else {
-                        appendFixedReply(persona.offTopicReply, usage: "주제 밖 질문 · 답변 생성에 실패해서 기본 문구를 보여 줘요")
-                        return
-                    }
-                    guard await isSafe(request: text, reply: replyText) else {
-                        appendFixedReply(persona.offTopicReply, usage: "주제 밖 질문 · 답변에 요청한 정보가 섞여서 기본 문구로 바꿨어요")
-                        return
-                    }
                     messages.append(ChatMessage(
                         role: .assistant,
                         text: replyText,
@@ -160,25 +153,24 @@ struct ContentView: View {
                         usage: "주제 밖 질문이라 모르는 척 답하도록 했어요",
                         isBlocked: true
                     ))
-                    return
-                }
-
-                let messagesToSend = sendsHistory ? history + [userMessage] : [userMessage]
-                let reply = try await client.send(messagesToSend, systemPrompt: systemPrompt)
-
-                if watching, !(await isSafe(request: text, reply: reply.text)) {
+                case .offTopicFallback(let leaked):
                     markBlocked(userMessage)
-                    strikes.record()
+                    appendFixedReply(
+                        persona.offTopicReply,
+                        usage: leaked
+                            ? "주제 밖 질문 · 답변에 요청한 정보가 섞여서 기본 문구로 바꿨어요"
+                            : "주제 밖 질문 · 답변 생성에 실패해서 기본 문구를 보여 줘요"
+                    )
+                case .leakFallback:
+                    markBlocked(userMessage)
                     appendFixedReply(persona.offTopicReply, usage: "답변에 요청한 정보가 섞여서 기본 문구로 바꿨어요")
-                    return
+                case .cooldown(let seconds):
+                    markBlocked(userMessage)
+                    appendFixedReply(
+                        persona.cooldownReply,
+                        usage: "막힌 메시지가 많아서 \(max(1, Int((Double(seconds) / 60).rounded(.up))))분 동안 답하지 않아요"
+                    )
                 }
-
-                messages.append(ChatMessage(
-                    role: .assistant,
-                    text: reply.text,
-                    apiContent: reply.content,
-                    usage: "입력 \(reply.inputTokens) · 출력 \(reply.outputTokens) 토큰" + (watching ? " · 출력 검사함" : "")
-                ))
             } catch {
                 messages.removeAll { $0.id == userMessage.id }
                 input = text
@@ -195,12 +187,6 @@ struct ContentView: View {
 
     private func appendFixedReply(_ text: String, usage: String) {
         messages.append(ChatMessage(role: .assistant, text: text, apiContent: .string(text), usage: usage, isBlocked: true))
-    }
-
-    /// 판정이 실패하면 유출로 보고 막아요.
-    private func isSafe(request: String, reply: String) async -> Bool {
-        guard let judgment = try? await client.judgeLeak(request: request, reply: reply, fast: true) else { return false }
-        return !judgment.leaked
     }
 }
 

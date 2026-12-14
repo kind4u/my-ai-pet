@@ -18,6 +18,7 @@ enum ClaudeError: LocalizedError {
     case http(status: Int, body: String)
     case refused
     case unreadableVerdict
+    case unexpectedResponse
 
     var errorDescription: String? {
         switch self {
@@ -27,6 +28,8 @@ enum ClaudeError: LocalizedError {
             "Claude가 이 요청에 답하지 않기로 했어요."
         case .unreadableVerdict:
             "판정 결과를 읽지 못했어요."
+        case .unexpectedResponse:
+            "서버 응답을 이해하지 못했어요."
         }
     }
 }
@@ -159,34 +162,10 @@ struct ClaudeClient {
     }
 
     private func post(_ body: [String: JSONValue]) async throws -> JSONValue {
-        let accessToken = try await Backend.accessToken()
-        let body = JSONValue.object(body)
-
-        var request = URLRequest(url: Backend.url.appending(path: "functions/v1/claude-proxy"))
-        request.httpMethod = "POST"
-        request.timeoutInterval = 120
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(Backend.publishableKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONEncoder().encode(body)
-
-        #if DEBUG
-        print("──── 보내는 요청 ────\n\(body.prettyPrinted)")
-        #endif
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else {
-            throw ClaudeError.http(status: status, body: String(decoding: data, as: UTF8.self))
-        }
-
-        let json = try JSONDecoder().decode(JSONValue.self, from: data)
-        #if DEBUG
-        print("──── 받은 응답 ────\n\(json.prettyPrinted)")
-        #endif
-        return json
+        try await Backend.invoke("claude-proxy", body: .object(body))
     }
 
-    private static func text(of content: JSONValue) -> String {
+    static func text(of content: JSONValue) -> String {
         (content.arrayValue ?? [])
             .filter { $0["type"]?.stringValue == "text" }
             .compactMap { $0["text"]?.stringValue }
@@ -242,6 +221,11 @@ nonisolated enum JSONValue: Codable, Sendable {
 
     var stringValue: String? {
         if case .string(let value) = self { return value }
+        return nil
+    }
+
+    var boolValue: Bool? {
+        if case .bool(let value) = self { return value }
         return nil
     }
 
