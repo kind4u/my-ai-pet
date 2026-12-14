@@ -1,0 +1,39 @@
+name: API 문서 배포
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - supabase/openapi.yaml
+      - supabase/swagger.html
+      - .github/workflows/api-docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 페이지 파일 모으기
+        run: |
+          mkdir site
+          cp supabase/swagger.html site/index.html
+          cp supabase/openapi.yaml site/openapi.yaml
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
