@@ -501,6 +501,12 @@
       "verify_jwt": true,
       "import_map": "./functions/claude-proxy/deno.json",
       "entrypoint": "./functions/claude-proxy/index.ts"
+    },
+    "chat": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/chat/deno.json",
+      "entrypoint": "./functions/chat/index.ts"
     }
   }
 }
