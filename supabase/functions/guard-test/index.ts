@@ -9,12 +9,8 @@ import {
   judgeLeak,
   send,
 } from "../_shared/claude.ts"
+import { isDeveloper } from "../_shared/dev.ts"
 import { parsePersona, personaPrompt } from "../_shared/prompts.ts"
-
-// 테스트 세트를 통째로 돌리면 비용이 커서 허용된 개발자 계정만 호출 가능
-const allowedUsers = new Set(
-  (Deno.env.get("GUARD_TEST_USER_IDS") ?? "").split(",").map((id) => id.trim()).filter(Boolean),
-)
 
 function parseContext(raw: unknown): Message[] {
   if (!Array.isArray(raw)) return []
@@ -30,7 +26,8 @@ function describe(error: unknown): string {
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (req, ctx) => {
-    if (!allowedUsers.has(ctx.userClaims!.id)) {
+    // 테스트 세트를 통째로 돌리면 비용이 커서 허용된 개발자 계정만 호출 가능
+    if (!isDeveloper(ctx.userClaims!.id)) {
       return Response.json({ error: "forbidden" }, { status: 403 })
     }
     if (req.method !== "POST") {

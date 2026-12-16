@@ -336,6 +336,54 @@ paths:
                 $ref: "#/components/schemas/Error"
               example: { error: forbidden }
 
+  /dev-mood:
+    post:
+      tags: [개발용]
+      summary: 기분 강제 설정
+      description: |
+        테스트용으로 기분을 원하는 값으로 바꿉니다. 마지막 접속 시각도 지금으로 맞추고, 변동 기록(`mood_events`)은 남기지 않습니다.
+        서버 환경 변수 `GUARD_TEST_USER_IDS`에 등록된 사용자만 호출할 수 있습니다.
+      operationId: setMoodForTesting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mood]
+              properties:
+                mood:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+            example: { mood: 15 }
+      responses:
+        "200":
+          description: 바뀐 기분
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoodState"
+              example: { mood: 15, absenceDelta: 0 }
+        "400":
+          description: 0~100 정수가 아님
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example: { error: invalid_request }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 허용된 개발자 계정이 아님
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example: { error: forbidden }
+        "500":
+          $ref: "#/components/responses/Internal"
+
 components:
   securitySchemes:
     apiKey:
