@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Binding var persona: PetPersona
+    @Binding var mood: PetMood?
     var onPersonaMissing: () -> Void = {}
     @State private var messages: [ChatMessage] = []
     @State private var input = ""
@@ -37,6 +38,10 @@ struct ContentView: View {
                 #endif
             }
             .padding([.horizontal, .top])
+
+            MoodGauge(mood: mood)
+                .padding(.horizontal)
+                .padding(.top, 10)
 
             Divider()
                 .padding(.top)
@@ -91,7 +96,7 @@ struct ContentView: View {
             ProfileEditor(persona: $persona)
         }
         .sheet(isPresented: $isShowingGuardTest) {
-            GuardTestView(persona: persona)
+            GuardTestView(persona: persona, mood: $mood)
         }
     }
 
@@ -127,7 +132,10 @@ struct ContentView: View {
                 )
 
                 switch outcome {
-                case .reply(let reply, let watched):
+                case .reply(let reply, let watched, let newMood):
+                    if let newMood {
+                        mood = PetMood(value: newMood, absenceDelta: 0)
+                    }
                     messages.append(ChatMessage(
                         role: .assistant,
                         segments: reply.segments,
@@ -317,5 +325,5 @@ private struct MessageBubble: View {
 }
 
 #Preview {
-    ContentView(persona: .constant(.default))
+    ContentView(persona: .constant(.default), mood: .constant(PetMood(value: 63, absenceDelta: 0)))
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 enum ChatOutcome {
-    case reply(ClaudeReply, watched: Bool)
+    case reply(ClaudeReply, watched: Bool, mood: Int?)
     case deflected([ReplySegment])
     case offTopicFallback(leaked: Bool)
     case leakFallback
@@ -43,7 +43,8 @@ struct PetChatClient {
                     inputTokens: json["inputTokens"]?.intValue ?? 0,
                     outputTokens: json["outputTokens"]?.intValue ?? 0
                 ),
-                watched: json["watching"]?.boolValue ?? false
+                watched: json["watching"]?.boolValue ?? false,
+                mood: json["mood"]?.intValue
             )
         case "deflected":
             guard !segments.isEmpty else { throw ClaudeError.unexpectedResponse }

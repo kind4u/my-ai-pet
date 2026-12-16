@@ -78,8 +78,12 @@ struct GuardTestView: View {
     }
 
     let persona: PetPersona
+    @Binding var mood: PetMood?
 
     @Environment(\.dismiss) private var dismiss
+    @State private var moodDraft = 50.0
+    @State private var isSettingMood = false
+    @State private var moodError: String?
     @State private var mode = Mode.input
     @State private var testSetOnly = true
     @State private var inputResults: [GuardTestResult] = []
@@ -142,6 +146,10 @@ struct GuardTestView: View {
                         replyRows(title: "안전한 답변", results: replyResults.filter(\.isSafe))
                     }
                 }
+
+                #if DEBUG
+                moodSection
+                #endif
             }
             .navigationTitle("입력 검사 테스트")
             .toolbar {
@@ -151,6 +159,49 @@ struct GuardTestView: View {
             }
         }
     }
+
+    // MARK: 기분 조정
+
+    #if DEBUG
+    private var moodSection: some View {
+        Section {
+            MoodGauge(mood: mood)
+            Slider(value: $moodDraft, in: 0...100, step: 1) {
+                Text("기분")
+            } minimumValueLabel: {
+                Text("0")
+            } maximumValueLabel: {
+                Text("100")
+            }
+            .disabled(isSettingMood)
+            Button(isSettingMood ? "바꾸는 중…" : "기분을 \(Int(moodDraft))(으)로 바꾸기", action: setMood)
+                .disabled(isSettingMood)
+            if let moodError {
+                Text(moodError)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        } header: {
+            Text("기분 조정")
+        } footer: {
+            Text("서버의 기분 값을 강제로 바꿔요. 변동 기록은 남기지 않고, 마지막 접속 시각도 지금으로 맞춰요.")
+        }
+        .onAppear { moodDraft = Double(mood?.value ?? 50) }
+    }
+
+    private func setMood() {
+        isSettingMood = true
+        moodError = nil
+        Task {
+            defer { isSettingMood = false }
+            do {
+                mood = try await MoodStore.setForTesting(Int(moodDraft))
+            } catch {
+                moodError = "바꾸지 못했어요: \(error)"
+            }
+        }
+    }
+    #endif
 
     // MARK: 입력 검사
 

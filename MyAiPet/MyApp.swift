@@ -14,8 +14,10 @@ struct RootView: View {
         case loading, failed, onboarding, chat
     }
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var phase = Phase.loading
     @State private var persona = PetPersona.default
+    @State private var mood: PetMood?
 
     var body: some View {
         switch phase {
@@ -39,7 +41,21 @@ struct RootView: View {
             }
 
         case .chat:
-            ContentView(persona: $persona) { phase = .onboarding }
+            ContentView(persona: $persona, mood: $mood) { phase = .onboarding }
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    await visit()
+                }
+        }
+    }
+
+    private func visit() async {
+        do {
+            mood = try await MoodStore.visit()
+        } catch {
+            #if DEBUG
+            print("mood visit 실패: \(error)")
+            #endif
         }
     }
 
