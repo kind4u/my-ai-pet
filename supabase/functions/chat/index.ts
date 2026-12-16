@@ -1,6 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
 import { type Message, RefusedError, UpstreamError, deflect, isPetTopic, isSafe, send } from "../_shared/claude.ts"
+import { applyMoodEvent } from "../_shared/mood.ts"
 import { loadPersona } from "../_shared/personas.ts"
 import { parseSituation, personaPrompt } from "../_shared/prompts.ts"
 
@@ -80,6 +81,11 @@ export default {
         return Response.json({ kind: "leakFallback" })
       }
 
+      const mood = await applyMoodEvent(db, userId, "chat").catch((error) => {
+        console.error("apply_mood_event", error)
+        return null
+      })
+
       return Response.json({
         kind: "reply",
         segments: reply.segments,
@@ -87,6 +93,7 @@ export default {
         inputTokens: reply.inputTokens,
         outputTokens: reply.outputTokens,
         watching,
+        mood: mood?.mood ?? null,
       })
     } catch (error) {
       if (error instanceof RefusedError) {
