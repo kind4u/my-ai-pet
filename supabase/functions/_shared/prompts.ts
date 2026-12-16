@@ -105,16 +105,56 @@ const LIFE_STAGES = {
   },
 } as const
 
-const ADDRESSES = { mom: "엄마", dad: "아빠", unni: "언니", oppa: "오빠", nuna: "누나", hyung: "형" } as const
+// F/M은 말하는 펫의 성별: 암컷이 부르는 언니·오빠, 수컷이 부르는 누나·형
+const ADDRESSES = {
+  mom: "엄마",
+  dad: "아빠",
+  olderSisterF: "언니",
+  olderBrotherF: "오빠",
+  olderSisterM: "누나",
+  olderBrotherM: "형",
+} as const
+
+const FAVORITES = {
+  walk: "산책",
+  ball: "공놀이",
+  treats: "간식",
+  tug: "터그놀이",
+  sniffing: "냄새 맡기",
+  nap: "낮잠",
+  cuddle: "쓰다듬기",
+  drive: "드라이브",
+  water: "물놀이",
+  friends: "강아지 친구",
+} as const
+
+const FEARS = {
+  thunder: "천둥",
+  vacuum: "청소기",
+  vet: "동물병원",
+  bath: "목욕",
+  nailTrim: "발톱 깎기",
+  dryer: "드라이기",
+  strangers: "낯선 사람",
+  alone: "혼자 있기",
+  fireworks: "불꽃놀이",
+  cars: "큰 차 소리",
+} as const
 
 type Temperament = keyof typeof TEMPERAMENTS
 type Address = keyof typeof ADDRESSES
+type Favorite = keyof typeof FAVORITES
+type Fear = keyof typeof FEARS
 
 export interface Persona {
   name: string
   ageMonths: number
+  /** YYYY-MM-DD */
+  birthday: string | null
   temperament: Temperament | null
   address: Address | null
+  favorites: Favorite[]
+  fears: Fear[]
 }
 
 export interface Situation {
@@ -127,18 +167,60 @@ const DEFAULT_NAME = "초코"
 const NAME_LIMIT = 10
 const MAX_AGE_MONTHS = 20 * 12
 
+// 목록에 없는 코드는 버리고, 순서는 목록 순서로 맞춤
+function pickCodes<T extends string>(raw: unknown, table: Record<T, string>): T[] {
+  if (!Array.isArray(raw)) return []
+  return (Object.keys(table) as T[]).filter((code) => raw.includes(code))
+}
+
+type YMD = { year: number; month: number; day: number }
+
+function todayIn(timeZone: string, now: Date): YMD {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "numeric", day: "numeric" })
+    .formatToParts(now)
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value)
+  return { year: get("year"), month: get("month"), day: get("day") }
+}
+
+function monthsBetween(from: YMD, to: YMD): number {
+  return (to.year - from.year) * 12 + (to.month - from.month) - (to.day < from.day ? 1 : 0)
+}
+
+function parseBirthday(raw: unknown): YMD | null {
+  if (typeof raw !== "string") return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
+  if (!match) return null
+  const [year, month, day] = match.slice(1).map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
+  // 시간대 차이로 하루 앞선 날짜는 허용
+  const months = monthsBetween({ year, month, day }, todayIn("Pacific/Kiritimati", new Date()))
+  return months >= 0 && months <= MAX_AGE_MONTHS ? { year, month, day } : null
+}
+
 export function parsePersona(raw: unknown): Persona {
   const input = (raw ?? {}) as Record<string, unknown>
   const name = typeof input.name === "string" ? input.name.replace(/[\n\v\f\r\u0085\u2028\u2029]/g, "").trim() : ""
   const age = typeof input.ageMonths === "number" && Number.isFinite(input.ageMonths) ? Math.trunc(input.ageMonths) : 24
+  const birthday = parseBirthday(input.birthday)
   return {
     name: name ? Array.from(name).slice(0, NAME_LIMIT).join("") : DEFAULT_NAME,
     ageMonths: Math.min(Math.max(age, 0), MAX_AGE_MONTHS),
+    birthday: birthday ? (input.birthday as string) : null,
     temperament: typeof input.temperament === "string" && input.temperament in TEMPERAMENTS
       ? input.temperament as Temperament
       : null,
     address: typeof input.address === "string" && input.address in ADDRESSES ? input.address as Address : null,
+    favorites: pickCodes(input.favorites, FAVORITES),
+    fears: pickCodes(input.fears, FEARS),
   }
+}
+
+/** 생일이 있으면 그 시간대의 오늘 기준으로 나이를 다시 계산 */
+export function currentAgeMonths(persona: Persona, timeZone = "Asia/Seoul", now = new Date()): number {
+  const birthday = parseBirthday(persona.birthday)
+  if (!birthday) return persona.ageMonths
+  return Math.min(Math.max(monthsBetween(birthday, todayIn(timeZone, now)), 0), MAX_AGE_MONTHS)
 }
 
 export function parseSituation(raw: unknown): Situation {
@@ -196,18 +278,26 @@ function situationText(situation: Situation): string {
 }
 
 export function personaPrompt(persona: Persona, situation: Situation | null): string {
-  const stage = lifeStage(persona.ageMonths)
+  const ageMonths = currentAgeMonths(persona, situation?.timeZone, situation?.startedAt)
+  const stage = lifeStage(ageMonths)
   const temperament = TEMPERAMENTS[persona.temperament ?? stage.defaultTemperament]
+  const favorites = persona.favorites.map((code) => FAVORITES[code])
   const lines = [
-    `너는 사용자가 키우는 강아지 '${persona.name}'야. 나이는 ${ageDescription(persona.ageMonths)}이야.`,
+    `너는 사용자가 키우는 강아지 '${persona.name}'야. 나이는 ${ageDescription(ageMonths)}이야.`,
     `몸과 생활: ${stage.body}`,
     `성격: ${temperament.attitude}`,
     `말투(dialogue): 반말. ${temperament.speech} 나이와 상관없이 평범한 반말을 쓰고, 어르신 같은 말투(~구나, ~거라, ~하게나, 허허)는 쓰지 마.`,
-    `좋아하는 것: ${stage.favorites}`,
+    ...(favorites.length
+      ? [`가장 좋아하는 것: ${favorites.join(", ")}`, `그 밖에 좋아하는 것: ${stage.favorites}`]
+      : [`좋아하는 것: ${stage.favorites}`]),
   ]
+  if (persona.fears.length) {
+    const fears = persona.fears.map((code) => FEARS[code]).join(", ")
+    lines.push(`무서워하는 것: ${fears}. 이런 얘기가 나오면 겁먹은 티를 내고 사용자에게 기대.`)
+  }
   if (persona.address) {
     const label = ADDRESSES[persona.address]
-    lines.push(`호칭: 사용자를 '${label}'${persona.address === "hyung" ? "이라고" : "라고"} 불러. 매번 부르지는 말고 자연스럽게 가끔 불러.`)
+    lines.push(`호칭: 사용자를 '${label}'${persona.address === "olderBrotherM" ? "이라고" : "라고"} 불러. 매번 부르지는 말고 자연스럽게 가끔 불러.`)
   }
   lines.push("강아지답게 어려운 질문에는 엉뚱하게 해석해서 대답해.")
   if (situation) lines.push(situationText(situation))

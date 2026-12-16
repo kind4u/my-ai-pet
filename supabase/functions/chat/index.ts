@@ -1,7 +1,8 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
 import { type Message, RefusedError, UpstreamError, deflect, isPetTopic, isSafe, send } from "../_shared/claude.ts"
-import { parsePersona, parseSituation, personaPrompt } from "../_shared/prompts.ts"
+import { loadPersona } from "../_shared/personas.ts"
+import { parseSituation, personaPrompt } from "../_shared/prompts.ts"
 
 const CLASSIFIER_CONTEXT = 6
 
@@ -34,7 +35,7 @@ export default {
     if (!message || !history) {
       return Response.json({ error: "invalid_request" }, { status: 400 })
     }
-    const systemPrompt = personaPrompt(parsePersona(body.persona), parseSituation(body.situation))
+    const situation = parseSituation(body.situation)
 
     const userId = ctx.userClaims!.id
     const db = ctx.supabaseAdmin
@@ -44,8 +45,15 @@ export default {
     }
 
     try {
-      const { data: status, error } = await db.rpc("strike_status", { p_user_id: userId })
+      const [{ data: status, error }, persona] = await Promise.all([
+        db.rpc("strike_status", { p_user_id: userId }),
+        loadPersona(db, userId),
+      ])
       if (error) throw error
+      if (!persona) {
+        return Response.json({ kind: "needsPersona" })
+      }
+      const systemPrompt = personaPrompt(persona, situation)
       const cooldownSeconds: number = status?.[0]?.cooldown_seconds ?? 0
       const watching: boolean = status?.[0]?.watching ?? false
 

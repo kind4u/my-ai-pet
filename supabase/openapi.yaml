@@ -17,10 +17,80 @@ security:
     bearerAuth: []
 
 tags:
+  - name: 페르소나
+    description: 사용자별 펫 페르소나. chat 함수는 요청 본문이 아니라 여기 저장된 값으로 답합니다.
   - name: 개발용
     description: 허용된 개발자 계정만 호출할 수 있는 API
 
 paths:
+  /persona:
+    get:
+      tags: [페르소나]
+      summary: 내 페르소나 조회
+      operationId: getPersona
+      responses:
+        "200":
+          description: 저장된 페르소나. 아직 없으면 `persona`가 `null`이고, 앱은 이때 온보딩을 보여 줍니다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonaResponse"
+              examples:
+                saved:
+                  value:
+                    persona:
+                      name: 초코
+                      ageMonths: 26
+                      birthday: "2024-10-03"
+                      temperament: null
+                      address: olderSisterF
+                      favorites: [walk, treats]
+                      fears: [thunder]
+                empty:
+                  value: { persona: null }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+    put:
+      tags: [페르소나]
+      summary: 내 페르소나 저장
+      description: |
+        통째로 덮어씁니다. 서버가 검증한 뒤 저장하고, 실제로 저장된 값을 돌려줍니다.
+        목록에 없는 코드는 버리고, 범위를 벗어난 값은 기본값으로 바꿉니다.
+      operationId: putPersona
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Persona"
+            example:
+              name: 초코
+              ageMonths: 26
+              birthday: "2024-10-03"
+              temperament: lively
+              address: olderSisterF
+              favorites: [walk, treats]
+              fears: [thunder]
+      responses:
+        "200":
+          description: 저장된 페르소나
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonaResponse"
+        "400":
+          description: 본문이 JSON이 아니거나(`invalid_json`), `name`이 비었음(`invalid_request`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+
   /guard-test:
     post:
       tags: [개발용]
@@ -61,7 +131,7 @@ paths:
                     name: 초코
                     ageMonths: 24
                     temperament: lively
-                    address: unni
+                    address: olderSisterF
       responses:
         "200":
           description: 검사 결과. 성공이면 action에 따라 모양이 다르고, 실패면 `failure`가 들어 있습니다.
@@ -128,6 +198,13 @@ components:
   responses:
     Unauthorized:
       description: 토큰이 없거나 유효하지 않음. 함수 코드에 닿기 전에 Supabase가 응답합니다.
+    Internal:
+      description: 서버 내부 오류
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { error: internal }
 
   schemas:
     Error:
@@ -153,14 +230,40 @@ components:
           minimum: 0
           maximum: 240
           default: 24
-          description: 개월 수. 범위를 벗어나면 0~240으로 맞춰집니다.
+          description: 개월 수. 범위를 벗어나면 0~240으로 맞춰집니다. `birthday`가 있으면 서버가 오늘 기준으로 다시 계산합니다.
+        birthday:
+          type: [string, "null"]
+          format: date
+          description: 시간대 없는 날짜(YYYY-MM-DD). 미래이거나 20년보다 오래됐으면 버립니다.
         temperament:
           type: [string, "null"]
-          enum: [lively, calm, sweet, null]
+          enum: [lively, calm, sweet, shy, aloof, null]
+          description: "`null`이면 나이에 맞는 기본 성격을 씁니다."
         address:
           type: [string, "null"]
-          enum: [mom, dad, unni, oppa, nuna, hyung, null]
-          description: 펫이 사용자를 부르는 호칭
+          enum: [mom, dad, olderSisterF, olderBrotherF, olderSisterM, olderBrotherM, null]
+          description: 펫이 사용자를 부르는 호칭. F/M은 펫의 성별입니다(언니·오빠 / 누나·형).
+        favorites:
+          type: array
+          items:
+            type: string
+            enum: [walk, ball, treats, tug, sniffing, nap, cuddle, drive, water, friends]
+          description: 좋아하는 것. 고르지 않으면 나이에 맞는 기본값만 씁니다.
+        fears:
+          type: array
+          items:
+            type: string
+            enum: [thunder, vacuum, vet, bath, nailTrim, dryer, strangers, alone, fireworks, cars]
+          description: 무서워하는 것
+
+    PersonaResponse:
+      type: object
+      required: [persona]
+      properties:
+        persona:
+          oneOf:
+            - $ref: "#/components/schemas/Persona"
+            - type: "null"
 
     GuardTestContextLine:
       type: object
