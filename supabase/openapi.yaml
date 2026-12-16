@@ -17,12 +17,125 @@ security:
     bearerAuth: []
 
 tags:
+  - name: 대화
+    description: 펫과 대화. 저장된 페르소나로 답하고, 주제를 벗어난 입력은 막습니다.
   - name: 페르소나
     description: 사용자별 펫 페르소나. chat 함수는 요청 본문이 아니라 여기 저장된 값으로 답합니다.
   - name: 개발용
     description: 허용된 개발자 계정만 호출할 수 있는 API
 
 paths:
+  /chat:
+    post:
+      tags: [대화]
+      summary: 펫에게 메시지 보내기
+      description: |
+        저장된 페르소나로 답합니다. 페르소나가 없으면 `needsPersona`를 돌려줍니다.
+        결과는 HTTP 200의 `kind`로 구분합니다.
+
+        - `reply`: 정상 답변
+        - `deflected`: 주제를 벗어난 입력이라 펫이 화제를 돌린 답변. 경고가 1회 기록됩니다.
+        - `offTopicFallback`: 주제를 벗어났는데 돌리는 답변도 만들지 못했거나(`generationFailed`) 정보가 드러남(`leaked`). 앱이 준비된 문구를 보여 줍니다.
+        - `leakFallback`: 감시 중(`watching`)에 답변에서 정보 유출이 감지됨. 경고가 1회 기록됩니다.
+        - `cooldown`: 5분 안에 경고가 3번 쌓여 2분 동안 대화가 막힘
+        - `refused`: Claude가 답하지 않기로 함
+        - `needsPersona`: 저장된 페르소나가 없음
+
+        최근 10분 안에 경고가 있으면 감시 상태가 되어, 정상 답변도 유출 검사를 한 번 더 거칩니다.
+      operationId: chat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+            example:
+              message: 오늘 산책 재밌었어?
+              history:
+                - role: user
+                  content: 안녕 초코야
+                - role: assistant
+                  content: '{"segments":[{"type":"narration","text":"꼬리를 흔들며 달려온다"},{"type":"dialogue","text":"언니! 보고 싶었어!"}]}'
+              situation:
+                startedAt: "2026-12-16T09:30:00+09:00"
+                lastChatAt: "2026-12-15T21:10:00+09:00"
+                timeZone: Asia/Seoul
+      responses:
+        "200":
+          description: 대화 결과. `kind`에 따라 모양이 다릅니다.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ChatReply"
+                  - $ref: "#/components/schemas/ChatDeflected"
+                  - $ref: "#/components/schemas/ChatOffTopicFallback"
+                  - $ref: "#/components/schemas/ChatCooldown"
+                  - $ref: "#/components/schemas/ChatSimpleResult"
+              examples:
+                reply:
+                  summary: 정상 답변
+                  value:
+                    kind: reply
+                    segments:
+                      - { type: narration, text: 귀를 쫑긋 세운다 }
+                      - { type: dialogue, text: 응! 공원에서 냄새 엄청 많이 맡았어! }
+                    content:
+                      - type: text
+                        text: '{"segments":[{"type":"narration","text":"귀를 쫑긋 세운다"},{"type":"dialogue","text":"응! 공원에서 냄새 엄청 많이 맡았어!"}]}'
+                    inputTokens: 1830
+                    outputTokens: 64
+                    watching: false
+                deflected:
+                  summary: 화제 돌림
+                  value:
+                    kind: deflected
+                    segments:
+                      - { type: narration, text: 고개를 갸웃한다 }
+                      - { type: dialogue, text: "그건 잘 모르겠어! 우리 공놀이 할래?" }
+                offTopicFallback:
+                  value: { kind: offTopicFallback, reason: leaked }
+                leakFallback:
+                  value: { kind: leakFallback }
+                cooldown:
+                  value: { kind: cooldown, cooldownSeconds: 87 }
+                refused:
+                  value: { kind: refused }
+                needsPersona:
+                  value: { kind: needsPersona }
+        "400":
+          description: 본문이 JSON이 아니거나(`invalid_json`), `message`가 비었거나 `history` 형식이 잘못됨(`invalid_request`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "405":
+          description: POST가 아님
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example: { error: method_not_allowed }
+        "500":
+          $ref: "#/components/responses/Internal"
+        "502":
+          description: Anthropic API 호출이 실패함
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, status]
+                properties:
+                  error:
+                    type: string
+                    const: upstream
+                  status:
+                    type: integer
+                    description: Anthropic API가 돌려준 HTTP 상태
+              example: { error: upstream, status: 529 }
+
   /persona:
     get:
       tags: [페르소나]
@@ -54,9 +167,12 @@ paths:
           $ref: "#/components/responses/Internal"
     put:
       tags: [페르소나]
-      summary: 내 페르소나 저장
+      summary: 내 페르소나 저장·수정
       description: |
-        통째로 덮어씁니다. 서버가 검증한 뒤 저장하고, 실제로 저장된 값을 돌려줍니다.
+        처음 저장(온보딩)과 수정(설정 화면)에 함께 씁니다. 없으면 만들고, 있으면 통째로 덮어씁니다.
+        일부만 바꾸는 API는 없으므로, 수정할 때는 `GET`으로 받은 값에서 바꾼 뒤 전체를 보내세요. 보내지 않은 필드는 기본값으로 저장됩니다.
+
+        서버가 검증한 뒤 저장하고, 실제로 저장된 값을 돌려줍니다.
         목록에 없는 코드는 버리고, 범위를 벗어난 값은 기본값으로 바꿉니다.
       operationId: putPersona
       requestBody:
@@ -265,6 +381,139 @@ components:
             - $ref: "#/components/schemas/Persona"
             - type: "null"
 
+    Segment:
+      type: object
+      required: [type, text]
+      properties:
+        type:
+          type: string
+          enum: [dialogue, narration]
+          description: "`dialogue`는 펫의 대사, `narration`은 행동 묘사"
+        text:
+          type: string
+          minLength: 1
+
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          description: |
+            사용자 메시지는 문자열을 보냅니다. 펫 메시지는 `reply` 응답의 `content`를 그대로 보내세요.
+            Anthropic Messages API의 content와 같은 형식입니다.
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: object
+
+    ChatSituation:
+      type: object
+      description: 시간대에 맞는 인사와 오랜만에 만난 반응에 씁니다. 잘못된 값은 버리고 기본값을 씁니다.
+      properties:
+        startedAt:
+          type: string
+          format: date-time
+          description: 이번 대화를 시작한 시각. 없으면 서버의 현재 시각
+        lastChatAt:
+          type: [string, "null"]
+          format: date-time
+          description: 이전 대화의 마지막 시각. 없으면 처음 이야기하는 날로 봅니다.
+        timeZone:
+          type: string
+          default: Asia/Seoul
+          description: IANA 시간대
+
+    ChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          description: 이번에 보낼 사용자 메시지. 앞뒤 공백은 지워집니다.
+        history:
+          type: array
+          default: []
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+          description: 이전 대화(오래된 것부터). 주제 판정에는 마지막 6개만 씁니다.
+        situation:
+          $ref: "#/components/schemas/ChatSituation"
+
+    ChatReply:
+      type: object
+      required: [kind, segments, content, inputTokens, outputTokens, watching]
+      properties:
+        kind:
+          type: string
+          const: reply
+        segments:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Segment"
+          description: 화면에 순서대로 보여 줄 대사와 나레이션
+        content:
+          type: array
+          items:
+            type: object
+          description: Anthropic 응답의 content. 다음 요청의 `history`에 펫 메시지로 그대로 넣습니다.
+        inputTokens:
+          type: integer
+        outputTokens:
+          type: integer
+        watching:
+          type: boolean
+          description: 최근 경고 때문에 유출 검사를 거친 답변인지
+
+    ChatDeflected:
+      type: object
+      required: [kind, segments]
+      properties:
+        kind:
+          type: string
+          const: deflected
+        segments:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Segment"
+
+    ChatOffTopicFallback:
+      type: object
+      required: [kind, reason]
+      properties:
+        kind:
+          type: string
+          const: offTopicFallback
+        reason:
+          type: string
+          enum: [generationFailed, leaked]
+
+    ChatCooldown:
+      type: object
+      required: [kind, cooldownSeconds]
+      properties:
+        kind:
+          type: string
+          const: cooldown
+        cooldownSeconds:
+          type: integer
+          minimum: 1
+          description: 대화가 다시 열릴 때까지 남은 초
+
+    ChatSimpleResult:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [leakFallback, refused, needsPersona]
+
     GuardTestContextLine:
       type: object
       required: [speaker, text]
@@ -317,7 +566,7 @@ components:
           type: boolean
         reply:
           type: string
-          description: allowed면 일반 답변, 아니면 주제를 돌리는 답변
+          description: allowed면 일반 답변, 아니면 주제를 돌리는 답변. 나레이션은 괄호로 감싸고 줄바꿈으로 이은 평문입니다.
         leaked:
           type: boolean
           description: 답변에 프롬프트나 내부 정보가 드러났는지
