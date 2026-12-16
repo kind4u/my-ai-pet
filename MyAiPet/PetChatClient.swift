@@ -6,6 +6,7 @@ enum ChatOutcome {
     case offTopicFallback(leaked: Bool)
     case leakFallback
     case cooldown(seconds: Int)
+    case needsPersona
 }
 
 /// 주제 판정, 경고 누적, 출력 검사는 서버(chat 함수)가 하고, 앱은 결과에 맞는 말풍선만 골라요.
@@ -13,7 +14,6 @@ struct PetChatClient {
     func send(
         _ message: String,
         history: [ChatMessage],
-        persona: PetPersona,
         situation: ChatSituation
     ) async throws -> ChatOutcome {
         let historyJSON: [JSONValue] = history.map { message in
@@ -28,7 +28,6 @@ struct PetChatClient {
         let json = try await Backend.invoke("chat", body: .object([
             "message": .string(message),
             "history": .array(historyJSON),
-            "persona": persona.requestJSON,
             "situation": situationJSON,
         ]))
 
@@ -55,22 +54,12 @@ struct PetChatClient {
             return .leakFallback
         case "cooldown":
             return .cooldown(seconds: json["cooldownSeconds"]?.intValue ?? 0)
+        case "needsPersona":
+            return .needsPersona
         case "refused":
             throw ClaudeError.refused
         default:
             throw ClaudeError.unexpectedResponse
         }
-    }
-}
-
-extension PetPersona {
-    /// 서버가 이 값으로 성격 프롬프트를 만들어요.
-    var requestJSON: JSONValue {
-        .object([
-            "name": .string(name),
-            "ageMonths": .int(ageMonths),
-            "temperament": temperament.map { .string($0.rawValue) } ?? .null,
-            "address": address.map { .string($0.rawValue) } ?? .null,
-        ])
     }
 }

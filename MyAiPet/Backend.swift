@@ -12,32 +12,38 @@ enum Backend {
 
     private static var signInTask: Task<Session, Error>?
 
-    static func accessToken() async throws -> String {
+    static func session() async throws -> Session {
         if let session = try? await client.auth.session {
-            return session.accessToken
+            return session
         }
         if let signInTask {
-            return try await signInTask.value.accessToken
+            return try await signInTask.value
         }
         let task = Task { try await client.auth.signInAnonymously() }
         signInTask = task
         defer { signInTask = nil }
-        return try await task.value.accessToken
+        return try await task.value
     }
 
-    static func invoke(_ function: String, body: JSONValue) async throws -> JSONValue {
+    static func accessToken() async throws -> String {
+        try await session().accessToken
+    }
+
+    static func invoke(_ function: String, method: String = "POST", body: JSONValue? = nil) async throws -> JSONValue {
         let accessToken = try await accessToken()
 
         var request = URLRequest(url: url.appending(path: "functions/v1/\(function)"))
-        request.httpMethod = "POST"
+        request.httpMethod = method
         request.timeoutInterval = 120
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONEncoder().encode(body)
+        if let body {
+            request.httpBody = try JSONEncoder().encode(body)
+        }
 
         #if DEBUG
-        print("──── \(function) 요청 ────\n\(body.prettyPrinted)")
+        print("──── \(method) \(function) 요청 ────\n\(body?.prettyPrinted ?? "")")
         #endif
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

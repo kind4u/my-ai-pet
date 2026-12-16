@@ -1,13 +1,13 @@
 import SwiftUI
 
 struct ContentView: View {
+    @Binding var persona: PetPersona
+    var onPersonaMissing: () -> Void = {}
     @State private var messages: [ChatMessage] = []
     @State private var input = ""
     @State private var isSending = false
     @State private var errorText: String?
-    @State private var persona = PetPersona.loadSaved() ?? .default
     @State private var isEditingProfile = false
-    @State private var needsSetup = PetPersona.loadSaved() == nil
     @State private var isShowingGuardTest = false
     @State private var situation: ChatSituation?
 
@@ -85,14 +85,10 @@ struct ContentView: View {
             .padding()
         }
         .onChange(of: persona) {
-            persona.save()
             resetConversation()
         }
         .sheet(isPresented: $isEditingProfile) {
             ProfileEditor(persona: $persona)
-        }
-        .sheet(isPresented: $needsSetup) {
-            ProfileEditor(persona: $persona, isInitialSetup: true)
         }
         .sheet(isPresented: $isShowingGuardTest) {
             GuardTestView(persona: persona)
@@ -127,7 +123,6 @@ struct ContentView: View {
                 let outcome = try await client.send(
                     text,
                     history: history,
-                    persona: persona,
                     situation: situation
                 )
 
@@ -159,6 +154,9 @@ struct ContentView: View {
                 case .leakFallback:
                     markBlocked(userMessage)
                     appendFixedReply(persona.offTopicReply, usage: "답변에 요청한 정보가 섞여서 기본 문구로 바꿨어요")
+                case .needsPersona:
+                    messages.removeAll { $0.id == userMessage.id }
+                    onPersonaMissing()
                 case .cooldown(let seconds):
                     markBlocked(userMessage)
                     appendFixedReply(
@@ -187,49 +185,36 @@ struct ContentView: View {
 
 private struct ProfileEditor: View {
     @Binding var persona: PetPersona
-    let isInitialSetup: Bool
     @State private var draft: PetPersona
+    @State private var isSaving = false
+    @State private var saveError: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(persona: Binding<PetPersona>, isInitialSetup: Bool = false) {
+    init(persona: Binding<PetPersona>) {
         _persona = persona
-        self.isInitialSetup = isInitialSetup
-        var draft = persona.wrappedValue
-        if isInitialSetup { draft.name = "" }
-        _draft = State(initialValue: draft)
+        _draft = State(initialValue: persona.wrappedValue)
     }
 
     private var trimmedName: String {
         draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var years: Binding<Int> {
-        Binding(
-            get: { draft.ageMonths / 12 },
-            set: { draft.ageMonths = max(1, $0 * 12 + draft.ageMonths % 12) }
-        )
-    }
-
-    private var months: Binding<Int> {
-        Binding(
-            get: { draft.ageMonths % 12 },
-            set: { draft.ageMonths = max(1, draft.ageMonths / 12 * 12 + $0) }
-        )
-    }
-
     var body: some View {
         NavigationStack {
             Form {
+                if let saveError {
+                    Text(saveError)
+                        .foregroundStyle(.red)
+                }
                 Section("프로필") {
-                    TextField("이름 (최대 \(PetPersona.nameLimit)자)", text: $draft.name)
-                        .onChange(of: draft.name) {
-                            if draft.name.count > PetPersona.nameLimit {
-                                draft.name = String(draft.name.prefix(PetPersona.nameLimit))
-                            }
-                        }
-                    Stepper("\(years.wrappedValue)살", value: years, in: 0...PetPersona.maxYears)
-                    Stepper("\(months.wrappedValue)개월", value: months, in: 0...11)
-                    LabeledContent("성장 단계", value: draft.stage.label)
+                    PersonaNameField(name: $draft.name)
+                    PersonaAgeFields(persona: $draft)
+                }
+                Section("좋아하는 것") {
+                    ChoiceChips(selection: $draft.favorites)
+                }
+                Section("무서워하는 것") {
+                    ChoiceChips(selection: $draft.fears)
                 }
                 Section {
                     Picker("성격", selection: $draft.temperament) {
@@ -248,24 +233,35 @@ private struct ProfileEditor: View {
                     Text(draft.effectiveTemperament.attitude)
                 }
             }
-            .navigationTitle(isInitialSetup ? "우리 강아지 소개하기" : "🐶 \(draft.safeName)")
+            .navigationTitle("🐶 \(draft.safeName)")
             .toolbar {
-                if !isInitialSetup {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("취소") { dismiss() }
-                    }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("완료") {
-                        draft.name = trimmedName
-                        persona = draft
-                        draft.save()
-                        dismiss()
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button("완료", action: save)
+                            .disabled(trimmedName.isEmpty)
                     }
-                    .disabled(trimmedName.isEmpty)
                 }
             }
-            .interactiveDismissDisabled(isInitialSetup)
+        }
+    }
+
+    private func save() {
+        draft.name = trimmedName
+        saveError = nil
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            do {
+                persona = try await PersonaStore.save(draft)
+                dismiss()
+            } catch {
+                saveError = "저장하지 못했어요. 잠시 후 다시 시도해 주세요."
+            }
         }
     }
 }
@@ -305,5 +301,5 @@ private struct MessageBubble: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(persona: .constant(.default))
 }

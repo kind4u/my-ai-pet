@@ -1,28 +1,37 @@
-import Foundation
+import SwiftUI
 
-struct PetPersona: Equatable, Codable {
+struct PetPersona: Equatable {
     static let nameLimit = 10
     static let maxYears = 20
     static let `default` = PetPersona(name: "초코", ageMonths: 24)
 
-    private static let storageKey = "petPersona"
-
     var name: String
+    /// 생일을 모를 때만 쓰는 나이예요.
     var ageMonths: Int
+    var birthday: Date?
     /// nil이면 나이에 맞는 기본 성격을 써요.
     var temperament: Temperament?
     var address: Address?
+    var favorites: Set<Favorite> = []
+    var fears: Set<Fear> = []
 
-    static func loadSaved() -> PetPersona? {
-        UserDefaults.standard.data(forKey: storageKey)
-            .flatMap { try? JSONDecoder().decode(PetPersona.self, from: $0) }
+    init(name: String, ageMonths: Int) {
+        self.name = name
+        self.ageMonths = ageMonths
     }
 
-    func save() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.storageKey)
+    static var birthdayRange: ClosedRange<Date> {
+        Calendar.current.date(byAdding: .year, value: -maxYears, to: .now)!...Date.now
     }
 
-    var stage: LifeStage { LifeStage(ageMonths: ageMonths) }
+    /// 생일이 있으면 오늘 기준으로 계산해서, 시간이 지나면 성장 단계도 바뀌어요.
+    var currentAgeMonths: Int {
+        guard let birthday else { return ageMonths }
+        let months = Calendar.current.dateComponents([.month], from: birthday, to: .now).month ?? 0
+        return min(max(months, 0), Self.maxYears * 12)
+    }
+
+    var stage: LifeStage { LifeStage(ageMonths: currentAgeMonths) }
 
     var effectiveTemperament: Temperament { temperament ?? stage.defaultTemperament }
 
@@ -32,8 +41,8 @@ struct PetPersona: Equatable, Codable {
     }
 
     var ageDescription: String {
-        let years = ageMonths / 12
-        let months = ageMonths % 12
+        let years = currentAgeMonths / 12
+        let months = currentAgeMonths % 12
         switch (years, months) {
         case (0, _): return "\(months)개월"
         case (_, 0): return "\(years)살"
@@ -43,6 +52,72 @@ struct PetPersona: Equatable, Codable {
 
     var offTopicReply: String { effectiveTemperament.offTopicReply }
     var cooldownReply: String { effectiveTemperament.cooldownReply }
+}
+
+/// 페르소나는 서버(persona 함수)에만 저장하고, 앱은 화면 표시용으로 받아 둔 값만 들고 있어요.
+enum PersonaStore {
+    static func load() async throws -> PetPersona? {
+        let json = try await Backend.invoke("persona", method: "GET")
+        return json["persona"].flatMap(PetPersona.init(json:))
+    }
+
+    static func save(_ persona: PetPersona) async throws -> PetPersona {
+        let json = try await Backend.invoke("persona", method: "PUT", body: persona.requestJSON)
+        guard let saved = json["persona"].flatMap(PetPersona.init(json:)) else {
+            throw ClaudeError.unexpectedResponse
+        }
+        return saved
+    }
+}
+
+extension PetPersona {
+    /// 생일은 시간대 없이 날짜만 주고받아요. UTC로 바꾸면 한국 자정이 전날로 저장돼요.
+    private static let birthdayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    init?(json: JSONValue) {
+        guard let name = json["name"]?.stringValue, let ageMonths = json["ageMonths"]?.intValue else { return nil }
+        self.init(name: name, ageMonths: ageMonths)
+        birthday = json["birthday"]?.stringValue.flatMap(Self.birthdayFormatter.date(from:))
+        temperament = json["temperament"]?.stringValue.flatMap(Temperament.init(rawValue:))
+        address = json["address"]?.stringValue.flatMap(Address.init(rawValue:))
+        favorites = Set((json["favorites"]?.arrayValue ?? []).compactMap { $0.stringValue.flatMap(Favorite.init(rawValue:)) })
+        fears = Set((json["fears"]?.arrayValue ?? []).compactMap { $0.stringValue.flatMap(Fear.init(rawValue:)) })
+    }
+
+    var requestJSON: JSONValue {
+        .object([
+            "name": .string(name),
+            "ageMonths": .int(currentAgeMonths),
+            "birthday": birthday.map { .string(Self.birthdayFormatter.string(from: $0)) } ?? .null,
+            "temperament": temperament.map { .string($0.rawValue) } ?? .null,
+            "address": address.map { .string($0.rawValue) } ?? .null,
+            "favorites": .array(favorites.ordered.map { .string($0.rawValue) }),
+            "fears": .array(fears.ordered.map { .string($0.rawValue) }),
+        ])
+    }
+}
+
+extension Binding where Value == PetPersona {
+    var years: Binding<Int> {
+        Binding<Int>(
+            get: { wrappedValue.ageMonths / 12 },
+            set: { wrappedValue.ageMonths = Swift.max(1, $0 * 12 + wrappedValue.ageMonths % 12) }
+        )
+    }
+
+    var months: Binding<Int> {
+        Binding<Int>(
+            get: { wrappedValue.ageMonths % 12 },
+            set: { wrappedValue.ageMonths = Swift.max(1, wrappedValue.ageMonths / 12 * 12 + $0) }
+        )
+    }
 }
 
 /// 나이는 몸과 경험만 정해요. 태도와 말투는 Temperament가 맡아요.
@@ -77,7 +152,7 @@ enum LifeStage: CaseIterable {
 
 }
 
-enum Temperament: String, Codable, CaseIterable, Identifiable {
+enum Temperament: String, CaseIterable, Identifiable {
     case lively, calm, sweet, shy, aloof
 
     var id: Self { self }
@@ -128,8 +203,59 @@ enum Temperament: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-enum Address: String, Codable, CaseIterable, Identifiable {
-    case mom, dad, unni, oppa, nuna, hyung
+protocol PersonaChoice: CaseIterable, Identifiable, Hashable where AllCases: RandomAccessCollection {
+    var label: String { get }
+}
+
+enum Favorite: String, PersonaChoice {
+    case walk, ball, treats, tug, sniffing, nap, cuddle, drive, water, friends
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .walk: "산책"
+        case .ball: "공놀이"
+        case .treats: "간식"
+        case .tug: "터그놀이"
+        case .sniffing: "냄새 맡기"
+        case .nap: "낮잠"
+        case .cuddle: "쓰다듬기"
+        case .drive: "드라이브"
+        case .water: "물놀이"
+        case .friends: "강아지 친구"
+        }
+    }
+}
+
+enum Fear: String, PersonaChoice {
+    case thunder, vacuum, vet, bath, nailTrim, dryer, strangers, alone, fireworks, cars
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .thunder: "천둥"
+        case .vacuum: "청소기"
+        case .vet: "동물병원"
+        case .bath: "목욕"
+        case .nailTrim: "발톱 깎기"
+        case .dryer: "드라이기"
+        case .strangers: "낯선 사람"
+        case .alone: "혼자 있기"
+        case .fireworks: "불꽃놀이"
+        case .cars: "큰 차 소리"
+        }
+    }
+}
+
+extension Set where Element: CaseIterable & Hashable {
+    /// 고른 순서와 상관없이 목록 순서대로 보여 줘요.
+    var ordered: [Element] { Element.allCases.filter(contains) }
+}
+
+enum Address: String, CaseIterable, Identifiable {
+    case mom, dad, olderSisterF, olderBrotherF, olderSisterM, olderBrotherM
 
     var id: Self { self }
 
@@ -137,10 +263,10 @@ enum Address: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .mom: "엄마"
         case .dad: "아빠"
-        case .unni: "언니"
-        case .oppa: "오빠"
-        case .nuna: "누나"
-        case .hyung: "형"
+        case .olderSisterF: "언니"
+        case .olderBrotherF: "오빠"
+        case .olderSisterM: "누나"
+        case .olderBrotherM: "형"
         }
     }
 }
