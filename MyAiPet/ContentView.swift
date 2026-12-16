@@ -43,7 +43,7 @@ struct ContentView: View {
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 12) {
+                    LazyVStack(spacing: 20) {
                         if messages.isEmpty {
                             Text("🐶\n\(persona.safeName)에게 말을 걸어 보세요")
                                 .multilineTextAlignment(.center)
@@ -271,23 +271,24 @@ private struct MessageBubble: View {
 
     private var isUser: Bool { message.role == .user }
 
+    private var lastDialogueID: ReplySegment.ID? {
+        message.segments.last { $0.kind == .dialogue }?.id
+    }
+
     var body: some View {
         VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
-            ForEach(message.segments) { segment in
-                switch segment.kind {
-                case .dialogue:
-                    Text(segment.text)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(isUser ? Color.accentColor : Color.gray.opacity(0.2))
-                        .foregroundStyle(isUser ? .white : .primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                case .narration:
-                    Text(segment.text)
-                        .font(.subheadline)
-                        .italic()
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 12) {
+                ForEach(message.segments) { segment in
+                    switch segment.kind {
+                    case .dialogue:
+                        dialogue(segment.text, hasTail: segment.id == lastDialogueID)
+                    case .narration:
+                        Text(segment.text)
+                            .font(.subheadline)
+                            .italic()
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4 + BubbleShape.tailWidth)
+                    }
                 }
             }
             if let usage = message.usage {
@@ -297,6 +298,21 @@ private struct MessageBubble: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
+    }
+
+    private func dialogue(_ text: String, hasTail: Bool) -> some View {
+        let tailSide: Edge.Set = isUser ? .trailing : .leading
+        let tailWidth = BubbleShape.tailWidth
+        return Text(text)
+            .foregroundStyle(isUser ? Brand.onPrimary : .primary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .padding(tailSide, hasTail ? tailWidth : 0)
+            .background(
+                BubbleShape(tail: hasTail ? (isUser ? .bottomTrailing : .bottomLeading) : .none)
+                    .fill(isUser ? Brand.primary : Brand.surface)
+            )
+            .padding(tailSide, hasTail ? 0 : tailWidth)
     }
 }
 

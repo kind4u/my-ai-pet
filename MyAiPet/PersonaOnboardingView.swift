@@ -42,49 +42,61 @@ struct PersonaOnboardingView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                ProgressView(value: Double(step.rawValue + 1), total: Double(Step.allCases.count))
-                Text("\(step.rawValue + 1) / \(Step.allCases.count)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        NavigationStack {
+            VStack(spacing: 0) {
+                main
             }
-            .padding()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text(step.title)
-                        .font(.title2.bold())
-                    content
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-            }
-
-            if let saveError {
-                Text(saveError)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .padding(.horizontal)
-            }
-
-            HStack {
+            .toolbar {
                 if step != .name {
-                    Button("이전") { move(by: -1) }
-                        .disabled(isSaving)
-                }
-                Spacer()
-                if isSaving {
-                    ProgressView()
-                } else {
-                    Button(nextTitle, action: advance)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!canAdvance)
+                    ToolbarItem(placement: .navigation) {
+                        Button("이전", systemImage: "chevron.backward") { move(by: -1) }
+                            .disabled(isSaving)
+                    }
                 }
             }
-            .padding()
         }
         .animation(.default, value: step)
+    }
+
+    @ViewBuilder private var main: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ProgressView(value: Double(step.rawValue + 1), total: Double(Step.allCases.count))
+            Text("\(step.rawValue + 1) / \(Step.allCases.count)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(step.title)
+                    .font(.title2.bold())
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+
+        if let saveError {
+            Text(saveError)
+                .font(.footnote)
+                .foregroundStyle(.red)
+                .padding(.horizontal)
+        }
+
+        Button(action: advance) {
+            if isSaving {
+                ProgressView()
+                    .tint(Brand.onPrimary)
+            } else {
+                Text(nextTitle)
+            }
+        }
+        .buttonStyle(.primary)
+        .disabled(!canAdvance || isSaving)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 20)
+        .padding(.top, 8)
     }
 
     @ViewBuilder private var content: some View {
@@ -256,8 +268,8 @@ struct ChoiceChips<Item: PersonaChoice>: View {
                         .font(.subheadline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(Capsule().fill(isSelected ? Color.accentColor : Color.gray.opacity(0.15)))
-                        .foregroundStyle(isSelected ? .white : .primary)
+                        .background(Capsule().fill(isSelected ? Brand.primary : Color.gray.opacity(0.15)))
+                        .foregroundStyle(isSelected ? Brand.onPrimary : .primary)
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -287,13 +299,13 @@ private struct OptionRow: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .foregroundStyle(isSelected ? Brand.accent : .secondary)
             }
             .padding()
             .contentShape(Rectangle())
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? Color.accentColor : Color.gray.opacity(0.3), lineWidth: isSelected ? 2 : 1)
+                    .stroke(isSelected ? Brand.accent : Color.gray.opacity(0.3), lineWidth: isSelected ? 2 : 1)
             )
         }
         .buttonStyle(.plain)
