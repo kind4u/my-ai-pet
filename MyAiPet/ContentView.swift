@@ -5,7 +5,6 @@ struct ContentView: View {
     @State private var input = ""
     @State private var isSending = false
     @State private var errorText: String?
-    @State private var sendsHistory = true
     @State private var persona = PetPersona.loadSaved() ?? .default
     @State private var isEditingProfile = false
     @State private var needsSetup = PetPersona.loadSaved() == nil
@@ -39,10 +38,8 @@ struct ContentView: View {
             }
             .padding([.horizontal, .top])
 
-            Toggle("이전 대화도 함께 보내기", isOn: $sendsHistory)
-                .padding()
-
             Divider()
+                .padding(.top)
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -122,7 +119,6 @@ struct ContentView: View {
         let situation = situation ?? ChatSituation(now: .now, lastChatAt: ChatActivity.lastChatAt)
         self.situation = situation
         ChatActivity.lastChatAt = .now
-        let sendsHistory = sendsHistory
 
         isSending = true
         Task {
@@ -131,7 +127,6 @@ struct ContentView: View {
                 let outcome = try await client.send(
                     text,
                     history: history,
-                    sendsHistory: sendsHistory,
                     persona: persona,
                     situation: situation
                 )

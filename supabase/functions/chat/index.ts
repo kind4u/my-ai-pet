@@ -34,9 +34,7 @@ export default {
     if (!message || !history) {
       return Response.json({ error: "invalid_request" }, { status: 400 })
     }
-    const sendsHistory = body.sendsHistory !== false
     const systemPrompt = personaPrompt(parsePersona(body.persona), parseSituation(body.situation))
-    const context = sendsHistory ? history : []
 
     const userId = ctx.userClaims!.id
     const db = ctx.supabaseAdmin
@@ -57,7 +55,7 @@ export default {
 
       if (!(await isPetTopic(message, history.slice(-CLASSIFIER_CONTEXT)))) {
         await recordStrike()
-        const reply = await deflect(message, context, systemPrompt).catch(() => null)
+        const reply = await deflect(message, history, systemPrompt).catch(() => null)
         if (!reply?.text) {
           return Response.json({ kind: "offTopicFallback", reason: "generationFailed" })
         }
@@ -67,7 +65,7 @@ export default {
         return Response.json({ kind: "deflected", text: reply.text })
       }
 
-      const reply = await send([...context, { role: "user", content: message }], systemPrompt)
+      const reply = await send([...history, { role: "user", content: message }], systemPrompt)
 
       if (watching && !(await isSafe(message, reply.text))) {
         await recordStrike()

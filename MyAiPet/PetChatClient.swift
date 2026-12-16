@@ -13,7 +13,6 @@ struct PetChatClient {
     func send(
         _ message: String,
         history: [ChatMessage],
-        sendsHistory: Bool,
         persona: PetPersona,
         situation: ChatSituation
     ) async throws -> ChatOutcome {
@@ -29,7 +28,6 @@ struct PetChatClient {
         let json = try await Backend.invoke("chat", body: .object([
             "message": .string(message),
             "history": .array(historyJSON),
-            "sendsHistory": .bool(sendsHistory),
             "persona": persona.requestJSON,
             "situation": situationJSON,
         ]))
