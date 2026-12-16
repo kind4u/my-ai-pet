@@ -2,7 +2,7 @@ import Foundation
 
 enum ChatOutcome {
     case reply(ClaudeReply, watched: Bool)
-    case deflected(String)
+    case deflected([ReplySegment])
     case offTopicFallback(leaked: Bool)
     case leakFallback
     case cooldown(seconds: Int)
@@ -32,12 +32,14 @@ struct PetChatClient {
             "situation": situationJSON,
         ]))
 
+        let segments = (json["segments"]?.arrayValue ?? []).compactMap(ReplySegment.init(json:))
+
         switch json["kind"]?.stringValue {
         case "reply":
-            let content = json["content"] ?? .array([])
+            guard !segments.isEmpty, let content = json["content"] else { throw ClaudeError.unexpectedResponse }
             return .reply(
                 ClaudeReply(
-                    text: content.joinedText,
+                    segments: segments,
                     content: content,
                     inputTokens: json["inputTokens"]?.intValue ?? 0,
                     outputTokens: json["outputTokens"]?.intValue ?? 0
@@ -45,8 +47,8 @@ struct PetChatClient {
                 watched: json["watching"]?.boolValue ?? false
             )
         case "deflected":
-            guard let text = json["text"]?.stringValue else { throw ClaudeError.unexpectedResponse }
-            return .deflected(text)
+            guard !segments.isEmpty else { throw ClaudeError.unexpectedResponse }
+            return .deflected(segments)
         case "offTopicFallback":
             return .offTopicFallback(leaked: json["reason"]?.stringValue == "leaked")
         case "leakFallback":

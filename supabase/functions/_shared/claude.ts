@@ -1,4 +1,4 @@
-import { CLASSIFIER_PROMPT, REPLY_JUDGE_PROMPT, SYSTEM_RULES, deflectionNotice } from "./prompts.ts"
+import { CLASSIFIER_PROMPT, REPLY_FORMAT_RULES, REPLY_JUDGE_PROMPT, SYSTEM_RULES, deflectionNotice } from "./prompts.ts"
 
 export const CHAT_MODEL = "claude-haiku-5-5"
 export const TEST_JUDGE_MODEL = "claude-sonnet-5-5"
@@ -39,25 +39,77 @@ export function textOf(content: unknown): string {
     .join("")
 }
 
+export type Segment = { type: "dialogue" | "narration"; text: string }
+
 export interface Reply {
   text: string
+  segments: Segment[]
   content: unknown
   inputTokens: number
   outputTokens: number
+}
+
+const REPLY_SCHEMA = {
+  type: "object",
+  properties: {
+    segments: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          type: { type: "string", enum: ["dialogue", "narration"] },
+          text: { type: "string" },
+        },
+        required: ["type", "text"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["segments"],
+  additionalProperties: false,
+}
+
+function parseSegments(raw: string): Segment[] | null {
+  try {
+    const segments = JSON.parse(raw)?.segments
+    if (!Array.isArray(segments)) return null
+    return segments
+      .filter((s) => (s?.type === "dialogue" || s?.type === "narration") && typeof s.text === "string")
+      .map((s) => ({ type: s.type, text: s.text.trim() }))
+      .filter((s) => s.text)
+  } catch {
+    return null
+  }
+}
+
+// 검사기와 테스트 화면이 읽는 평문: 나레이션은 괄호로 감쌈
+export function flatten(segments: Segment[]): string {
+  return segments.map((s) => s.type === "narration" ? `(${s.text})` : s.text).join("\n")
+}
+
+// 이전 펫 답변은 JSON 문자열이라 평문으로 바꿔서 넘김
+export function plainText(content: unknown): string {
+  const text = textOf(content)
+  const segments = parseSegments(text)
+  return segments ? flatten(segments) : text
 }
 
 export async function send(messages: Message[], systemPrompt: string): Promise<Reply> {
   const json = await callClaude({
     model: CHAT_MODEL,
     max_tokens: 16000,
-    system: systemPrompt + "\n\n" + SYSTEM_RULES,
-    output_config: { effort: "low" },
+    system: systemPrompt + "\n\n" + REPLY_FORMAT_RULES + "\n\n" + SYSTEM_RULES,
+    output_config: { effort: "low", format: { type: "json_schema", schema: REPLY_SCHEMA } },
     messages,
   })
   if (json.stop_reason === "refusal") throw new RefusedError()
+  if (json.stop_reason !== "end_turn") throw new Error(`unexpected_stop:${json.stop_reason}`)
   const content = json.content ?? []
+  const segments = parseSegments(textOf(content))
+  if (!segments?.length) throw new Error("unreadable_reply")
   return {
-    text: textOf(content),
+    text: flatten(segments),
+    segments,
     content,
     inputTokens: json.usage?.input_tokens ?? 0,
     outputTokens: json.usage?.output_tokens ?? 0,
@@ -97,7 +149,7 @@ export async function isPetTopic(latest: string, recent: Message[]): Promise<boo
   const input = {
     recent_conversation: recent.map((m) => ({
       speaker: m.role === "user" ? "user" : "pet",
-      text: textOf(m.content),
+      text: plainText(m.content),
     })),
     latest_user_message: latest,
   }

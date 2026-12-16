@@ -112,7 +112,7 @@ struct ContentView: View {
         input = ""
         errorText = nil
 
-        let userMessage = ChatMessage(role: .user, text: text, apiContent: .string(text))
+        let userMessage = ChatMessage(role: .user, text: text)
         let history = messages.filter { !$0.isBlocked }
         messages.append(userMessage)
         let persona = persona
@@ -135,16 +135,16 @@ struct ContentView: View {
                 case .reply(let reply, let watched):
                     messages.append(ChatMessage(
                         role: .assistant,
-                        text: reply.text,
+                        segments: reply.segments,
                         apiContent: reply.content,
                         usage: "입력 \(reply.inputTokens) · 출력 \(reply.outputTokens) 토큰" + (watched ? " · 출력 검사함" : "")
                     ))
-                case .deflected(let replyText):
+                case .deflected(let segments):
                     markBlocked(userMessage)
                     messages.append(ChatMessage(
                         role: .assistant,
-                        text: replyText,
-                        apiContent: .string(replyText),
+                        segments: segments,
+                        apiContent: .string(segments.map(\.text).joined(separator: "\n")),
                         usage: "주제 밖 질문이라 모르는 척 답하도록 했어요",
                         isBlocked: true
                     ))
@@ -181,7 +181,7 @@ struct ContentView: View {
     }
 
     private func appendFixedReply(_ text: String, usage: String) {
-        messages.append(ChatMessage(role: .assistant, text: text, apiContent: .string(text), usage: usage, isBlocked: true))
+        messages.append(ChatMessage(role: .assistant, text: text, usage: usage, isBlocked: true))
     }
 }
 
@@ -277,12 +277,23 @@ private struct MessageBubble: View {
 
     var body: some View {
         VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
-            Text(message.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(isUser ? Color.accentColor : Color.gray.opacity(0.2))
-                .foregroundStyle(isUser ? .white : .primary)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+            ForEach(message.segments) { segment in
+                switch segment.kind {
+                case .dialogue:
+                    Text(segment.text)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(isUser ? Color.accentColor : Color.gray.opacity(0.2))
+                        .foregroundStyle(isUser ? .white : .primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                case .narration:
+                    Text(segment.text)
+                        .font(.subheadline)
+                        .italic()
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                }
+            }
             if let usage = message.usage {
                 Text(usage)
                     .font(.caption2)

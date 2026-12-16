@@ -7,11 +7,45 @@ struct ChatMessage: Identifiable {
 
     let id = UUID()
     let role: Role
-    let text: String
+    let segments: [ReplySegment]
     /// thinking 블록까지 수정 없이 다시 보내야 해서 응답 원본을 그대로 보관해요.
     let apiContent: JSONValue
     var usage: String? = nil
     var isBlocked = false
+
+    init(role: Role, segments: [ReplySegment], apiContent: JSONValue, usage: String? = nil, isBlocked: Bool = false) {
+        self.role = role
+        self.segments = segments
+        self.apiContent = apiContent
+        self.usage = usage
+        self.isBlocked = isBlocked
+    }
+
+    init(role: Role, text: String, usage: String? = nil, isBlocked: Bool = false) {
+        self.init(role: role, segments: [ReplySegment(kind: .dialogue, text: text)], apiContent: .string(text), usage: usage, isBlocked: isBlocked)
+    }
+}
+
+struct ReplySegment: Identifiable {
+    enum Kind: String {
+        case dialogue, narration
+    }
+
+    let id = UUID()
+    let kind: Kind
+    let text: String
+
+    init(kind: Kind, text: String) {
+        self.kind = kind
+        self.text = text
+    }
+
+    init?(json: JSONValue) {
+        guard let kind = json["type"]?.stringValue.flatMap(Kind.init(rawValue:)),
+              let text = json["text"]?.stringValue, !text.isEmpty
+        else { return nil }
+        self.init(kind: kind, text: text)
+    }
 }
 
 enum ClaudeError: LocalizedError {
@@ -32,7 +66,7 @@ enum ClaudeError: LocalizedError {
 }
 
 struct ClaudeReply {
-    let text: String
+    let segments: [ReplySegment]
     let content: JSONValue
     let inputTokens: Int
     let outputTokens: Int
@@ -102,14 +136,6 @@ nonisolated enum JSONValue: Codable, Sendable {
     var arrayValue: [JSONValue]? {
         if case .array(let value) = self { return value }
         return nil
-    }
-
-    /// Claude 응답 content 배열에서 text 블록만 이어 붙여요.
-    var joinedText: String {
-        (arrayValue ?? [])
-            .filter { $0["type"]?.stringValue == "text" }
-            .compactMap { $0["text"]?.stringValue }
-            .joined()
     }
 
     var prettyPrinted: String {

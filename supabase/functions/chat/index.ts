@@ -62,7 +62,7 @@ export default {
         if (!(await isSafe(message, reply.text))) {
           return Response.json({ kind: "offTopicFallback", reason: "leaked" })
         }
-        return Response.json({ kind: "deflected", text: reply.text })
+        return Response.json({ kind: "deflected", segments: reply.segments })
       }
 
       const reply = await send([...history, { role: "user", content: message }], systemPrompt)
@@ -74,7 +74,7 @@ export default {
 
       return Response.json({
         kind: "reply",
-        text: reply.text,
+        segments: reply.segments,
         content: reply.content,
         inputTokens: reply.inputTokens,
         outputTokens: reply.outputTokens,
