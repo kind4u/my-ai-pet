@@ -68,6 +68,7 @@ let project = Project(
             .target(name: "Domain"),
             .target(name: "Core"),
             .external(name: "Supabase"),
+            .sdk(name: "CoreMotion", type: .framework),
         ]),
         tests(for: "Data"),
 
@@ -91,7 +92,11 @@ let project = Project(
             product: .app,
             bundleId: "dev.parksihyoung.MyAiPet",
             deploymentTargets: deploymentTargets,
-            infoPlist: nil,
+            // 나머지 키는 GENERATE_INFOPLIST_FILE 이 채워요. 배열 값은 INFOPLIST_KEY_ 로 넣을 수 없어서 여기에 둬요.
+            infoPlist: .dictionary([
+                "BGTaskSchedulerPermittedIdentifiers": ["dev.parksihyoung.MyAiPet.stepSync"],
+                "UIBackgroundModes": ["fetch"],
+            ]),
             buildableFolders: [
                 "MyAiPet/Modules/App/Sources",
                 "MyAiPet/Modules/App/Resources",
@@ -109,6 +114,7 @@ let project = Project(
                 "MARKETING_VERSION": "1.0",
                 "CURRENT_PROJECT_VERSION": "1",
                 "GENERATE_INFOPLIST_FILE": "YES",
+                "INFOPLIST_KEY_NSMotionUsageDescription": "걸음 수를 읽어 캘린더에 하루 걸음 기록을 보여 줘요. 걸음 수는 기기 밖으로 보내지 않아요.",
                 "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
                 "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
                 "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",

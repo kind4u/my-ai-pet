@@ -86,3 +86,20 @@ public struct UnimplementedDevToolsRepository: DevToolsRepository {
         return MemoryCaseResult(id: testCase.id, category: testCase.category, title: "", output: [], verdict: .error("unimplemented"))
     }
 }
+
+public struct UnimplementedStepRepository: StepRepository {
+    public init() {}
+
+    public func requestAccess() async -> StepAccess {
+        reportIssue("Unimplemented: StepRepository.requestAccess")
+        return .unavailable
+    }
+
+    public func syncRecentDays() async throws {
+        throw unimplementedFailure("StepRepository.syncRecentDays")
+    }
+
+    public func dailySteps(in interval: DateInterval) async throws -> [DailySteps] {
+        throw unimplementedFailure("StepRepository.dailySteps")
+    }
+}

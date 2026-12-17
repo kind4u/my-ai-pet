@@ -19,6 +19,8 @@ struct ChatView: View {
                 }
                 Spacer()
 
+                Button("걸음 기록", systemImage: "figure.walk") { store.send(.walkCalendarTapped) }
+                    .labelStyle(.iconOnly)
                 Button("프로필 편집", systemImage: "pencil") { store.send(.profileEditTapped) }
                     .labelStyle(.iconOnly)
                     .disabled(store.isSending)
@@ -91,6 +93,9 @@ struct ChatView: View {
         }
         .sheet(item: $store.scope(state: \.destination?.guardTest, action: \.destination.guardTest)) { store in
             GuardTestView(store: store)
+        }
+        .sheet(item: $store.scope(state: \.destination?.walkCalendar, action: \.destination.walkCalendar)) { store in
+            WalkCalendarView(store: store)
         }
     }
 }

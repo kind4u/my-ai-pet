@@ -55,6 +55,7 @@ public struct ChatFeature: Sendable {
     public enum Destination {
         case profileEditor(ProfileEditorFeature)
         case guardTest(GuardTestFeature)
+        case walkCalendar(WalkCalendarFeature)
     }
 
     @ObservableState
@@ -87,6 +88,7 @@ public struct ChatFeature: Sendable {
         case resetTapped
         case profileEditTapped
         case guardTestTapped
+        case walkCalendarTapped
         case destination(PresentationAction<Destination.Action>)
         case delegate(Delegate)
 
@@ -141,6 +143,10 @@ public struct ChatFeature: Sendable {
 
             case .guardTestTapped:
                 state.destination = .guardTest(GuardTestFeature.State(persona: state.persona, mood: state.mood))
+                return .none
+
+            case .walkCalendarTapped:
+                state.destination = .walkCalendar(WalkCalendarFeature.State())
                 return .none
 
             case .destination(.presented(.profileEditor(.delegate(.saved(let persona))))):

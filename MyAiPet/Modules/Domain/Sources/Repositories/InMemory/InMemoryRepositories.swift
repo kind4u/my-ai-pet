@@ -112,3 +112,28 @@ public struct InMemoryDevToolsRepository: DevToolsRepository {
         MemoryCaseResult(id: testCase.id, category: testCase.category, title: testCase.text, output: [], verdict: .passed(""))
     }
 }
+
+public struct InMemoryStepRepository: StepRepository {
+    public let steps: @Sendable (DateInterval) async throws -> [DailySteps]
+
+    public init(steps: @escaping @Sendable (DateInterval) async throws -> [DailySteps] = { interval in
+        let calendar = Calendar.current
+        var result: [DailySteps] = []
+        var day = calendar.startOfDay(for: interval.start)
+        while day < interval.end, day <= .now {
+            result.append(DailySteps(day: day, count: Int.random(in: 0...15_000)))
+            day = calendar.date(byAdding: .day, value: 1, to: day)!
+        }
+        return result
+    }) {
+        self.steps = steps
+    }
+
+    public func requestAccess() async -> StepAccess { .authorized }
+
+    public func syncRecentDays() async throws {}
+
+    public func dailySteps(in interval: DateInterval) async throws -> [DailySteps] {
+        try await steps(interval)
+    }
+}
