@@ -18,6 +18,7 @@ struct MyAiPetApp: App {
             $0.chatRepository = AppDependencies.chatRepository
             $0.chatActivityStore = AppDependencies.chatActivityStore
             $0.devToolsRepository = AppDependencies.devToolsRepository
+            $0.stepRepository = AppDependencies.stepRepository
         }
     }
 
