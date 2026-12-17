@@ -9,3 +9,6 @@ DerivedData/
 *.xcworkspace
 Derived/
 Configs/Secrets.xcconfig
+
+# Tuist 의존성 체크아웃
+Tuist/.build/

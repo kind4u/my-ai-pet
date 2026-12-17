@@ -1,7 +1,7 @@
 import ProjectDescription
 
-let destinations: Destinations = [.iPhone, .iPad, .mac, .appleVision]
-let deploymentTargets: DeploymentTargets = .multiplatform(iOS: "27.2", macOS: "27.2", visionOS: "27.2")
+let destinations: Destinations = [.iPhone]
+let deploymentTargets: DeploymentTargets = .iOS("27.2")
 
 let frameworkSettings: Settings = .settings(base: [
     "SWIFT_VERSION": "6",
@@ -42,12 +42,6 @@ func tests(for name: String, dependencies: [TargetDependency] = []) -> Target {
 
 let project = Project(
     name: "MyAiPet",
-    // Tuist 의 XcodeProj 통합(Tuist/Package.swift)으로는 supabase-swift 의 Functions 가 Helpers 의 package 심볼을 찾지 못해 빌드되지 않았다. Xcode 의 SPM 통합을 쓴다.
-    packages: [
-        .remote(url: "https://github.com/pointfreeco/swift-composable-architecture", requirement: .upToNextMajor(from: "1.26.2")),
-        .remote(url: "https://github.com/pointfreeco/swift-issue-reporting", requirement: .upToNextMajor(from: "2.1.0")),
-        .remote(url: "https://github.com/supabase/supabase-swift", requirement: .upToNextMajor(from: "2.55.8")),
-    ],
     settings: .settings(
         base: [
             "DEVELOPMENT_TEAM": "227P6C5P6V",
@@ -64,7 +58,7 @@ let project = Project(
         // MARK: - Domain
         framework("Domain", dependencies: [
             .target(name: "Core"),
-            .package(product: "IssueReporting"),
+            .external(name: "IssueReporting"),
         ]),
         tests(for: "Domain"),
 
@@ -73,7 +67,7 @@ let project = Project(
         framework("Data", hasResources: true, dependencies: [
             .target(name: "Domain"),
             .target(name: "Core"),
-            .package(product: "Supabase"),
+            .external(name: "Supabase"),
         ]),
         tests(for: "Data"),
 
@@ -86,7 +80,7 @@ let project = Project(
             .target(name: "Domain"),
             .target(name: "Core"),
             .target(name: "DesignSystem"),
-            .package(product: "ComposableArchitecture"),
+            .external(name: "ComposableArchitecture"),
         ]),
         tests(for: "Presentation"),
 
@@ -108,7 +102,7 @@ let project = Project(
                 .target(name: "Data"),
                 .target(name: "DesignSystem"),
                 .target(name: "Presentation"),
-                .package(product: "ComposableArchitecture"),
+                .external(name: "ComposableArchitecture"),
             ],
             settings: .settings(base: [
                 "SWIFT_VERSION": "6",
@@ -123,15 +117,10 @@ let project = Project(
                 "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]": "YES",
                 "INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]": "UIStatusBarStyleDefault",
                 "INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]": "UIStatusBarStyleDefault",
-                "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
                 "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
-                "ENABLE_APP_SANDBOX": "YES",
-                "ENABLE_OUTGOING_NETWORK_CONNECTIONS": "YES",
-                "ENABLE_USER_SELECTED_FILES": "readonly",
                 "ENABLE_PREVIEWS": "YES",
                 "REGISTER_APP_GROUPS": "YES",
                 "LD_RUNPATH_SEARCH_PATHS": "@executable_path/Frameworks",
-                "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
                 "ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS": "YES",
                 "ASSETCATALOG_COMPILER_APPICON_NAME": "",
                 "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
