@@ -30,6 +30,13 @@ public struct CoreMotionStepRepository: StepRepository {
             .sorted { $0.day < $1.day }
     }
 
+    public func syncRecentDays() async throws {
+        guard CMPedometer.isStepCountingAvailable(),
+              CMPedometer.authorizationStatus() == .authorized
+        else { return }
+        try await saveRecentDays()
+    }
+
     private func saveRecentDays() async throws {
         let calendar = Calendar.current
         let now = Date.now

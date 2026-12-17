@@ -182,5 +182,7 @@ private struct StubStepRepository: StepRepository {
 
     func requestAccess() async -> StepAccess { await access() }
 
+    func syncRecentDays() async throws {}
+
     func dailySteps(in interval: DateInterval) async throws -> [DailySteps] { try await steps(interval) }
 }

@@ -95,6 +95,10 @@ public struct UnimplementedStepRepository: StepRepository {
         return .unavailable
     }
 
+    public func syncRecentDays() async throws {
+        throw unimplementedFailure("StepRepository.syncRecentDays")
+    }
+
     public func dailySteps(in interval: DateInterval) async throws -> [DailySteps] {
         throw unimplementedFailure("StepRepository.dailySteps")
     }

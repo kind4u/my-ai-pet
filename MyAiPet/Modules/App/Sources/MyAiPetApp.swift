@@ -4,6 +4,8 @@ import SwiftUI
 
 @main
 struct MyAiPetApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
     init() {
         prepareDependencies {
             #if DEBUG
@@ -27,6 +29,20 @@ struct MyAiPetApp: App {
             RootView(store: Store(initialState: RootFeature.State()) {
                 RootFeature()
             })
+        }
+        .onChange(of: scenePhase, initial: true) {
+            switch scenePhase {
+            case .active:
+                Task { await StepSync.run() }
+            case .background:
+                StepSync.schedule()
+            default:
+                break
+            }
+        }
+        .backgroundTask(.appRefresh(StepSync.taskID)) {
+            await StepSync.schedule()
+            await StepSync.run()
         }
     }
 }

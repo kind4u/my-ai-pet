@@ -131,6 +131,8 @@ public struct InMemoryStepRepository: StepRepository {
 
     public func requestAccess() async -> StepAccess { .authorized }
 
+    public func syncRecentDays() async throws {}
+
     public func dailySteps(in interval: DateInterval) async throws -> [DailySteps] {
         try await steps(interval)
     }

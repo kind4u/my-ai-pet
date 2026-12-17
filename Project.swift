@@ -92,7 +92,11 @@ let project = Project(
             product: .app,
             bundleId: "dev.parksihyoung.MyAiPet",
             deploymentTargets: deploymentTargets,
-            infoPlist: nil,
+            // 나머지 키는 GENERATE_INFOPLIST_FILE 이 채워요. 배열 값은 INFOPLIST_KEY_ 로 넣을 수 없어서 여기에 둬요.
+            infoPlist: .dictionary([
+                "BGTaskSchedulerPermittedIdentifiers": ["dev.parksihyoung.MyAiPet.stepSync"],
+                "UIBackgroundModes": ["fetch"],
+            ]),
             buildableFolders: [
                 "MyAiPet/Modules/App/Sources",
                 "MyAiPet/Modules/App/Resources",
