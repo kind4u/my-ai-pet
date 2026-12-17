@@ -149,6 +149,11 @@ struct GuardTestView: View {
 
                 #if DEBUG
                 moodSection
+                Section {
+                    NavigationLink("저장된 기억 · 주입 검사") {
+                        MemoryDebugView(persona: persona)
+                    }
+                }
                 #endif
             }
             .navigationTitle("입력 검사 테스트")
