@@ -10,8 +10,9 @@ enum ChatActivity {
     }
 }
 
-/// 대화를 시작한 시점의 상황. 한 대화 안에서는 고정해서 서버가 만드는 시스템 프롬프트가 바뀌지 않게 해요.
+/// 대화를 시작한 시점의 상황. 한 대화 안에서는 고정해서 서버가 만드는 시스템 프롬프트가 바뀌지 않게 하고, conversationId로 서버가 대화를 묶어 요약해요.
 struct ChatSituation: Equatable {
+    let conversationId = UUID()
     let now: Date
     let lastChatAt: Date?
 }

@@ -29,6 +29,7 @@ struct PetChatClient {
             "message": .string(message),
             "history": .array(historyJSON),
             "situation": situationJSON,
+            "conversationId": .string(situation.conversationId.uuidString.lowercased()),
         ]))
 
         let segments = (json["segments"]?.arrayValue ?? []).compactMap(ReplySegment.init(json:))
