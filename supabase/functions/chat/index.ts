@@ -1,6 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
 import { type Message, RefusedError, UpstreamError, deflect, isPetTopic, isSafe, plainText, send } from "../_shared/claude.ts"
+import { summarizePending } from "../_shared/memory.ts"
 import { applyMoodEvent } from "../_shared/mood.ts"
 import { loadPersona } from "../_shared/personas.ts"
 import { parseSituation, personaPrompt } from "../_shared/prompts.ts"
@@ -50,6 +51,13 @@ export default {
     }
 
     try {
+      // 스플래시에서 요약하지 못한 지난 대화가 있으면 새 대화의 첫 메시지에서 정리
+      if (history.length === 0) {
+        await summarizePending(db, userId, situation.timeZone, conversationId).catch((error) => {
+          console.error("summarize_pending", error)
+        })
+      }
+
       const [{ data: status, error }, persona] = await Promise.all([
         db.rpc("strike_status", { p_user_id: userId }),
         loadPersona(db, userId),
