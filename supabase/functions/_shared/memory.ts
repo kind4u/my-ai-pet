@@ -1,5 +1,5 @@
 import { CHAT_MODEL, callClaude, textOf } from "./claude.ts"
-import { MEMORY_PROMPT, momentLabel } from "./prompts.ts"
+import { MEMORY_PROMPT, type Memories, momentLabel } from "./prompts.ts"
 
 // deno-lint-ignore no-explicit-any
 type Db = any
@@ -17,6 +17,7 @@ const FACT_LIMIT = 15
 const ITEM_LENGTH = 200
 const MESSAGES_PER_CONVERSATION = 80
 const MESSAGE_LENGTH = 500
+const RECENT_EVENT_LIMIT = 10
 
 const MEMORY_SCHEMA = {
   type: "object",
@@ -51,6 +52,33 @@ async function loadFacts(db: Db, userId: string): Promise<string[]> {
     .order("id")
   if (error) throw error
   return (data ?? []).map((row: { content: string }) => row.content)
+}
+
+function oneLine(text: string): string {
+  return text.replace(/[\n\v\f\r\u0085\u2028\u2029]+/g, " ").trim()
+}
+
+/** 프롬프트에 넣을 기억: 모든 사실과 만료되지 않은 최근 사건(오래된 것부터) */
+export async function loadMemories(db: Db, userId: string): Promise<Memories> {
+  const [facts, events] = await Promise.all([
+    db.from("pet_memories").select("content").eq("user_id", userId).eq("kind", "fact").order("id"),
+    db.from("pet_memories").select("content, happened_at").eq("user_id", userId).eq("kind", "event")
+      .gt("expires_at", new Date().toISOString())
+      .order("happened_at", { ascending: false }).order("id", { ascending: false })
+      .limit(RECENT_EVENT_LIMIT),
+  ])
+  if (facts.error) throw facts.error
+  if (events.error) throw events.error
+  return {
+    facts: (facts.data ?? []).map((row: { content: string }) => oneLine(row.content)).filter(Boolean),
+    events: (events.data ?? [])
+      .map((row: { content: string; happened_at: string }) => ({
+        text: oneLine(row.content),
+        happenedAt: new Date(row.happened_at),
+      }))
+      .filter((event: { text: string }) => event.text)
+      .reverse(),
+  }
 }
 
 /** 요약할 대화가 없거나 다른 요약이 진행 중이면 0을 돌려줌 */
