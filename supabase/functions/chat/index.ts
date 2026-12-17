@@ -1,11 +1,12 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
-import { type Message, RefusedError, UpstreamError, deflect, isPetTopic, isSafe, send } from "../_shared/claude.ts"
+import { type Message, RefusedError, UpstreamError, deflect, isPetTopic, isSafe, plainText, send } from "../_shared/claude.ts"
 import { applyMoodEvent } from "../_shared/mood.ts"
 import { loadPersona } from "../_shared/personas.ts"
 import { parseSituation, personaPrompt } from "../_shared/prompts.ts"
 
 const CLASSIFIER_CONTEXT = 6
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function parseHistory(raw: unknown): Message[] | null {
   if (!Array.isArray(raw)) return null
@@ -37,6 +38,9 @@ export default {
       return Response.json({ error: "invalid_request" }, { status: 400 })
     }
     const situation = parseSituation(body.situation)
+    const conversationId = typeof body.conversationId === "string" && UUID_PATTERN.test(body.conversationId)
+      ? body.conversationId.toLowerCase()
+      : null
 
     const userId = ctx.userClaims!.id
     const db = ctx.supabaseAdmin
@@ -81,10 +85,27 @@ export default {
         return Response.json({ kind: "leakFallback" })
       }
 
-      const mood = await applyMoodEvent(db, userId, "chat").catch((error) => {
-        console.error("apply_mood_event", error)
-        return null
-      })
+      const saveConversation = async () => {
+        if (!conversationId) return
+        const transcript = [...history, { role: "user", content: message }, { role: "assistant", content: reply.content }]
+          .map((m) => ({ role: m.role, text: plainText(m.content) }))
+        const { data: saved, error } = await db.rpc("save_conversation", {
+          p_user_id: userId,
+          p_id: conversationId,
+          p_started_at: situation.startedAt.toISOString(),
+          p_transcript: transcript,
+        })
+        if (error) throw error
+        if (!saved) console.error("save_conversation", "conversation owned by another user", conversationId)
+      }
+
+      const [mood] = await Promise.all([
+        applyMoodEvent(db, userId, "chat").catch((error) => {
+          console.error("apply_mood_event", error)
+          return null
+        }),
+        saveConversation().catch((error) => console.error("save_conversation", error)),
+      ])
 
       return Response.json({
         kind: "reply",

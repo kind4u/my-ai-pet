@@ -62,6 +62,7 @@ paths:
                 startedAt: "2026-12-16T09:30:00+09:00"
                 lastChatAt: "2026-12-15T21:10:00+09:00"
                 timeZone: Asia/Seoul
+              conversationId: 3f2b8c1e-6d4a-4f7e-9b2a-1c5d8e9f0a7b
       responses:
         "200":
           description: 대화 결과. `kind`에 따라 모양이 다릅니다.
@@ -542,6 +543,10 @@ components:
           description: 이전 대화(오래된 것부터). 주제 판정에는 마지막 6개만 씁니다.
         situation:
           $ref: "#/components/schemas/ChatSituation"
+        conversationId:
+          type: string
+          format: uuid
+          description: 앱이 대화마다 만드는 ID. 있으면 정상 답변마다 아직 요약하지 않은 원문을 서버에 저장하고, 요약하면 원문은 바로 지웁니다. 없거나 형식이 틀리면 저장하지 않습니다.
 
     ChatReply:
       type: object
