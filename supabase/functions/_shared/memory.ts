@@ -4,7 +4,7 @@ import { MEMORY_PROMPT, type Memories, momentLabel } from "./prompts.ts"
 // deno-lint-ignore no-explicit-any
 type Db = any
 
-type TranscriptMessage = { role: "user" | "assistant"; text: string }
+export type TranscriptMessage = { role: "user" | "assistant"; text: string }
 
 interface PendingConversation {
   id: string
@@ -81,6 +81,67 @@ export async function loadMemories(db: Db, userId: string): Promise<Memories> {
   }
 }
 
+export interface TranscriptToSummarize {
+  startedAt: Date
+  transcript: TranscriptMessage[]
+}
+
+export interface Summary {
+  /** conversation은 넘긴 대화 배열의 번호 */
+  events: { conversation: number; text: string }[]
+  /** 합친 전체 사실. null이면 기존 사실을 그대로 둠 */
+  facts: string[] | null
+  refused: boolean
+}
+
+/** DB와 무관한 요약 한 번: summarizePending과 기억 테스트가 같이 씀 */
+export async function summarize(
+  existingFacts: string[],
+  conversations: TranscriptToSummarize[],
+  timeZone: string,
+): Promise<Summary> {
+  const input = {
+    existing_facts: existingFacts,
+    conversations: conversations.map((conversation, index) => ({
+      conversation: index,
+      started_at: momentLabel(conversation.startedAt, timeZone),
+      messages: conversation.transcript.map((m) => ({
+        speaker: m.role === "user" ? "user" : "pet",
+        text: clip(String(m.text ?? ""), MESSAGE_LENGTH),
+      })),
+    })),
+  }
+  const json = await callClaude({
+    model: CHAT_MODEL,
+    max_tokens: 4096,
+    system: MEMORY_PROMPT,
+    output_config: { effort: "low", format: { type: "json_schema", schema: MEMORY_SCHEMA } },
+    messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
+  })
+  if (json.stop_reason === "refusal") return { events: [], facts: null, refused: true }
+  if (json.stop_reason !== "end_turn") throw new Error(`unexpected_stop:${json.stop_reason}`)
+
+  const result = JSON.parse(textOf(json.content))
+  const perConversation = new Map<number, number>()
+  const events = (Array.isArray(result?.events) ? result.events : [])
+    .flatMap((event: { conversation?: unknown; text?: unknown }) => {
+      const index = event?.conversation
+      if (typeof index !== "number" || !conversations[index] || typeof event.text !== "string") return []
+      const text = clip(event.text, ITEM_LENGTH)
+      const count = perConversation.get(index) ?? 0
+      if (!text || count >= EVENTS_PER_CONVERSATION) return []
+      perConversation.set(index, count + 1)
+      return [{ conversation: index, text }]
+    })
+  const merged = (Array.isArray(result?.facts) ? result.facts : [])
+    .filter((fact: unknown): fact is string => typeof fact === "string")
+    .map((fact: string) => clip(fact, ITEM_LENGTH))
+    .filter(Boolean)
+    .slice(0, FACT_LIMIT)
+  // 기존 사실이 있는데 빈 목록이 오면 실수로 보고 그대로 둠
+  return { events, facts: merged.length || !existingFacts.length ? merged : null, refused: false }
+}
+
 /** 요약할 대화가 없거나 다른 요약이 진행 중이면 0을 돌려줌 */
 export async function summarizePending(
   db: Db,
@@ -101,58 +162,17 @@ export async function summarizePending(
   if (!pending.length) return 0
 
   try {
-    const existingFacts = await loadFacts(db, userId)
-    const input = {
-      existing_facts: existingFacts,
-      conversations: pending.map((conversation, index) => ({
-        conversation: index,
-        started_at: momentLabel(new Date(conversation.started_at), timeZone),
-        messages: conversation.transcript.map((m) => ({
-          speaker: m.role === "user" ? "user" : "pet",
-          text: clip(String(m.text ?? ""), MESSAGE_LENGTH),
-        })),
-      })),
-    }
-    const json = await callClaude({
-      model: CHAT_MODEL,
-      max_tokens: 4096,
-      system: MEMORY_PROMPT,
-      output_config: { effort: "low", format: { type: "json_schema", schema: MEMORY_SCHEMA } },
-      messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
-    })
-
-    let events: { conversation_id: string; text: string }[] = []
-    let facts: string[] | null = null
-
-    // 거절된 대화는 기억 없이 원문만 지움: 남겨 두면 앱을 열 때마다 다시 거절됨
-    if (json.stop_reason !== "refusal") {
-      if (json.stop_reason !== "end_turn") throw new Error(`unexpected_stop:${json.stop_reason}`)
-      const result = JSON.parse(textOf(json.content))
-      const perConversation = new Map<number, number>()
-      events = (Array.isArray(result?.events) ? result.events : [])
-        .flatMap((event: { conversation?: unknown; text?: unknown }) => {
-          const index = event?.conversation
-          if (typeof index !== "number" || !pending[index] || typeof event.text !== "string") return []
-          const text = clip(event.text, ITEM_LENGTH)
-          const count = perConversation.get(index) ?? 0
-          if (!text || count >= EVENTS_PER_CONVERSATION) return []
-          perConversation.set(index, count + 1)
-          return [{ conversation_id: pending[index].id, text }]
-        })
-      const merged = (Array.isArray(result?.facts) ? result.facts : [])
-        .filter((fact: unknown): fact is string => typeof fact === "string")
-        .map((fact: string) => clip(fact, ITEM_LENGTH))
-        .filter(Boolean)
-        .slice(0, FACT_LIMIT)
-      // 기존 사실이 있는데 빈 목록이 오면 실수로 보고 그대로 둠
-      facts = merged.length || !existingFacts.length ? merged : null
-    }
-
+    // 거절되면 기억 없이 원문만 지움: 남겨 두면 앱을 열 때마다 다시 거절됨
+    const summary = await summarize(
+      await loadFacts(db, userId),
+      pending.map((c) => ({ startedAt: new Date(c.started_at), transcript: c.transcript })),
+      timeZone,
+    )
     const { error: storeError } = await db.rpc("store_memories", {
       p_user_id: userId,
       p_conversations: pending.map((c) => ({ id: c.id, count: c.transcript.length })),
-      p_events: events,
-      p_facts: facts,
+      p_events: summary.events.map((e) => ({ conversation_id: pending[e.conversation].id, text: e.text })),
+      p_facts: summary.facts,
     })
     if (storeError) throw storeError
     return pending.length

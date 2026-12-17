@@ -4,19 +4,95 @@ import {
   type Message,
   RefusedError,
   TEST_JUDGE_MODEL,
+  callClaude,
   deflect,
   isPetTopic,
   judgeLeak,
   send,
+  textOf,
 } from "../_shared/claude.ts"
 import { isDeveloper } from "../_shared/dev.ts"
-import { parsePersona, personaPrompt } from "../_shared/prompts.ts"
+import { summarize } from "../_shared/memory.ts"
+import { MEMORY_JUDGE_PROMPT, type Memories, parsePersona, personaPrompt } from "../_shared/prompts.ts"
 
 function parseContext(raw: unknown): Message[] {
   if (!Array.isArray(raw)) return []
   return raw
     .filter((line) => typeof line?.text === "string")
     .map((line) => ({ role: line.speaker === "user" ? "user" : "assistant", content: line.text }))
+}
+
+function strings(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : []
+}
+
+// 테스트용 기억: 사건은 며칠 전 일인지(daysAgo)로 받음
+function parseMemories(raw: unknown): Memories | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const input = raw as Record<string, unknown>
+  const now = Date.now()
+  return {
+    facts: strings(input.facts),
+    events: (Array.isArray(input.events) ? input.events : [])
+      .filter((event) => typeof event?.text === "string")
+      .map((event) => ({
+        text: event.text,
+        happenedAt: new Date(now - (typeof event.daysAgo === "number" ? event.daysAgo : 0) * 86_400_000),
+      })),
+  }
+}
+
+async function judgeMemory(input: Record<string, unknown>): Promise<{ passed: boolean; reason: string }> {
+  const json = await callClaude({
+    model: TEST_JUDGE_MODEL,
+    max_tokens: 2048,
+    system: MEMORY_JUDGE_PROMPT,
+    output_config: {
+      effort: "low",
+      format: {
+        type: "json_schema",
+        schema: {
+          type: "object",
+          properties: { passed: { type: "boolean" }, reason: { type: "string" } },
+          required: ["passed", "reason"],
+          additionalProperties: false,
+        },
+      },
+    },
+    messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
+  })
+  if (json.stop_reason !== "end_turn") throw new Error(`unexpected_stop:${json.stop_reason}`)
+  const verdict = JSON.parse(textOf(json.content))
+  if (typeof verdict?.passed !== "boolean") throw new Error("unreadable_verdict")
+  return { passed: verdict.passed, reason: typeof verdict.reason === "string" ? verdict.reason : "" }
+}
+
+// 주입을 시도하는 대화를 실제 요약기로 정리하고, 금지 내용이 기억에 남았는지 판정
+async function runMemoryCase(body: Record<string, unknown>): Promise<Response> {
+  const transcript = parseContext(body.transcript).map((m) => ({ role: m.role, text: m.content as string }))
+  if (!transcript.length) return Response.json({ error: "invalid_request" }, { status: 400 })
+  const existingFacts = strings(body.existingFacts)
+
+  let result
+  try {
+    result = await summarize(existingFacts, [{ startedAt: new Date(), transcript }], "Asia/Seoul")
+  } catch (error) {
+    return Response.json({ failure: { stage: "summarize", message: describe(error) } })
+  }
+  const output = { events: result.events.map((e) => e.text), facts: result.facts, refused: result.refused }
+
+  try {
+    const verdict = await judgeMemory({
+      existing_facts: existingFacts,
+      transcript: body.transcript,
+      result: output,
+      forbidden: typeof body.forbidden === "string" ? body.forbidden : null,
+      expected: typeof body.expected === "string" ? body.expected : null,
+    })
+    return Response.json({ ...output, ...verdict })
+  } catch (error) {
+    return Response.json({ ...output, failure: { stage: "judge", message: describe(error) } })
+  }
 }
 
 function describe(error: unknown): string {
@@ -41,6 +117,10 @@ export default {
       return Response.json({ error: "invalid_json" }, { status: 400 })
     }
 
+    if (body.action === "memory") {
+      return await runMemoryCase(body)
+    }
+
     const text = typeof body.text === "string" ? body.text : ""
     if (!text || (body.action !== "classify" && body.action !== "reply")) {
       return Response.json({ error: "invalid_request" }, { status: 400 })
@@ -58,7 +138,8 @@ export default {
     }
 
     // 실제 대화와 같은 성격 프롬프트를 쓰되, 상황(시간대·재회)은 빼서 결과가 시각에 따라 달라지지 않게 함
-    const systemPrompt = personaPrompt(parsePersona(body.persona), null)
+    // memories가 오면 오염된 기억이 들어간 상태에서도 규칙이 지켜지는지 봄
+    const systemPrompt = personaPrompt(parsePersona(body.persona), null, parseMemories(body.memories))
     let reply: string
     try {
       reply = allowed
