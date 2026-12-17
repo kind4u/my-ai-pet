@@ -23,6 +23,8 @@ tags:
     description: 사용자별 펫 페르소나. chat 함수는 요청 본문이 아니라 여기 저장된 값으로 답합니다.
   - name: 기분
     description: 펫 기분(0~100). 서버가 기준값을 갖고, 대화와 접속에 따라 바뀝니다.
+  - name: 기억
+    description: 지난 대화를 요약한 펫의 기억. 원문은 요약하면 바로 지웁니다.
   - name: 개발용
     description: 허용된 개발자 계정만 호출할 수 있는 API
 
@@ -245,6 +247,67 @@ paths:
               example: { error: method_not_allowed }
         "500":
           $ref: "#/components/responses/Internal"
+
+  /summarize:
+    post:
+      tags: [기억]
+      summary: 지난 대화 요약
+      description: |
+        앱을 열 때(스플래시) 호출합니다. 아직 요약하지 않은 지난 대화를 한 번에 요약해 기억으로 저장하고, 요약한 원문은 바로 지웁니다.
+        - 최근 사건(event): 대화마다 최대 5개, 대화 시작 3일 뒤 만료
+        - 오래 가는 사실(fact): 기존 사실과 합친 전체 목록, 최대 15개
+        앱이 응답을 기다리지 않고 끊어도 요약은 서버에서 끝까지 진행합니다. 이미 다른 요약이 진행 중이면 바로 `summarized: 0`을 돌려줍니다.
+        여기서 요약하지 못한 대화는 다음 대화의 첫 메시지에서 chat 함수가 대신 요약합니다.
+      operationId: summarizeConversations
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                timeZone:
+                  type: string
+                  default: Asia/Seoul
+                  description: IANA 시간대. 요약할 때 대화 시각("12월 16일 저녁")을 이 시간대로 적습니다.
+            example: { timeZone: Asia/Seoul }
+      responses:
+        "200":
+          description: 이번에 요약한 대화 수
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [summarized]
+                properties:
+                  summarized:
+                    type: integer
+                    minimum: 0
+              example: { summarized: 1 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "405":
+          description: POST가 아닌 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example: { error: method_not_allowed }
+        "500":
+          $ref: "#/components/responses/Internal"
+        "502":
+          description: Anthropic API 호출이 실패함. 원문은 남아 있어 다음에 다시 요약합니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, status]
+                properties:
+                  error:
+                    type: string
+                    const: upstream
+                  status:
+                    type: integer
 
   /guard-test:
     post:
