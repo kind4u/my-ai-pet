@@ -101,6 +101,10 @@ struct ContentView: View {
     }
 
     private func resetConversation() {
+        // 첫 메시지를 입력하는 동안 방금 대화의 요약이 끝나도록 미리 요청. 실패하면 첫 메시지에서 서버가 다시 요약
+        if !messages.isEmpty {
+            Task { try? await client.summarizeConversations() }
+        }
         messages = []
         errorText = nil
         situation = nil
