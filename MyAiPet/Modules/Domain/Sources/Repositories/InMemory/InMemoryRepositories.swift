@@ -5,13 +5,15 @@ import Synchronization
 /// 네트워크 없이 메모리의 값으로 응답하는 adapter. `previewValue` 의 기본값이자 테스트 스텁의 기반이다.
 public final class InMemoryPersonaRepository: PersonaRepository {
     private let stored: Mutex<PetPersona?>
+    private let catalog: PersonaCatalog
 
-    public init(persona: PetPersona? = .default) {
+    public init(persona: PetPersona? = .default, catalog: PersonaCatalog = .sample) {
         stored = Mutex(persona)
+        self.catalog = catalog
     }
 
-    public func load() async throws -> PetPersona? {
-        stored.withLock { $0 }
+    public func load() async throws -> PersonaSnapshot {
+        PersonaSnapshot(persona: stored.withLock { $0 }, catalog: catalog)
     }
 
     public func save(_ persona: PetPersona) async throws -> PetPersona {
@@ -136,4 +138,36 @@ public struct InMemoryStepRepository: StepRepository {
     public func dailySteps(in interval: DateInterval) async throws -> [DailySteps] {
         try await steps(interval)
     }
+}
+
+extension PersonaCatalog {
+    /// 미리보기와 테스트용이에요. 실제 앱은 서버에서 받은 목록만 써요.
+    public static let sample = PersonaCatalog(
+        temperaments: [
+            Temperament(
+                code: "lively", label: "활발함", energy: 5, affection: 4, courage: 4,
+                attitude: "늘 신나 있고 호기심이 많아.",
+                offTopicReply: "멍? 그게 뭐야?! 몰라 몰라, 우리 놀자!",
+                cooldownReply: "헥헥, 너무 신나게 놀았더니 졸려… 조금만 자고 올게!"
+            ),
+            Temperament(
+                code: "calm", label: "차분함", energy: 1, affection: 3, courage: 3,
+                attitude: "느긋하고 침착해.",
+                offTopicReply: "음, 그건 잘 모르겠어. 우리 같이 좀 쉴까?",
+                cooldownReply: "나 좀 졸려. 잠깐 눈 좀 붙이고 올게."
+            ),
+            Temperament(
+                code: "aloof", label: "시크함", energy: 3, affection: 1, courage: 4,
+                attitude: "무심한 척하지만 사실 사용자를 많이 좋아해.",
+                offTopicReply: "몰라. …그래도 옆에는 있어 줄게.",
+                cooldownReply: "졸려. 좀 자고 올게."
+            ),
+        ],
+        breeds: [
+            Breed(code: "maltese", label: "말티즈", size: .small, defaultTemperamentCode: "lively"),
+            Breed(code: "shiba", label: "시바견", size: .medium, defaultTemperamentCode: "aloof"),
+            Breed(code: "mixed", label: "믹스견", size: nil, defaultTemperamentCode: nil),
+        ],
+        stageDefaults: [.puppy: "lively", .young: "lively", .adult: "calm", .senior: "calm"]
+    )!
 }

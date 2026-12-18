@@ -16,7 +16,7 @@ struct RootFeatureTests {
 
         await store.send(.task)
         await store.receive(\.loaded) {
-            $0 = .onboarding(PersonaOnboardingFeature.State())
+            $0 = .onboarding(PersonaOnboardingFeature.State(catalog: .sample))
         }
     }
 
@@ -31,7 +31,7 @@ struct RootFeatureTests {
 
         await store.send(.task)
         await store.receive(\.loaded) {
-            $0 = .chat(ChatFeature.State(persona: persona))
+            $0 = .chat(ChatFeature.State(persona: persona, catalog: .sample))
         }
     }
 
@@ -52,12 +52,12 @@ struct RootFeatureTests {
     @Test("온보딩에서 저장을 마치면, 저장된 페르소나로 대화 화면을 연다")
     func onboardingFinished_opensChat() async {
         let persona = PetPersona(name: "보리", ageMonths: 5)
-        let store = TestStore(initialState: .onboarding(PersonaOnboardingFeature.State())) {
+        let store = TestStore(initialState: .onboarding(PersonaOnboardingFeature.State(catalog: .sample))) {
             RootFeature()
         }
 
-        await store.send(.onboarding(.delegate(.finished(persona)))) {
-            $0 = .chat(ChatFeature.State(persona: persona))
+        await store.send(.onboarding(.delegate(.finished(persona, .sample)))) {
+            $0 = .chat(ChatFeature.State(persona: persona, catalog: .sample))
         }
     }
 }
@@ -65,7 +65,7 @@ struct RootFeatureTests {
 private struct FailingPersonaRepository: PersonaRepository {
     struct Failure: Error {}
 
-    func load() async throws -> PetPersona? { throw Failure() }
+    func load() async throws -> PersonaSnapshot { throw Failure() }
 
     func save(_ persona: PetPersona) async throws -> PetPersona { throw Failure() }
 }

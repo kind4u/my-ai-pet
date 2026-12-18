@@ -9,10 +9,7 @@ struct MyAiPetApp: App {
     init() {
         prepareDependencies {
             #if DEBUG
-            $0.personaRepository = DebugPersonaRepository(
-                base: AppDependencies.personaRepository,
-                sessionRepository: AppDependencies.sessionRepository
-            )
+            $0.personaRepository = DebugPersonaRepository(base: AppDependencies.personaRepository)
             #else
             $0.personaRepository = AppDependencies.personaRepository
             #endif

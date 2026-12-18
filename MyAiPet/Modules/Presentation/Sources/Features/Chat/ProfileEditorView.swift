@@ -14,8 +14,28 @@ struct ProfileEditorView: View {
                 }
                 Section("프로필") {
                     PersonaNameField(name: $store.draft.name)
+                    Picker("견종", selection: $store.draft.breedCode) {
+                        Text("모름").tag(String?.none)
+                        ForEach(store.catalog.breeds) { breed in
+                            Text(breed.label).tag(Optional(breed.code))
+                        }
+                    }
                     PersonaAgeFields(persona: $store.draft)
                 }
+                Section("성격") {
+                    TemperamentCard(
+                        temperament: store.defaultTemperament,
+                        title: "나이에 맞게 (\(store.defaultTemperament.label))",
+                        isSelected: store.draft.temperamentCode == nil
+                    ) { store.send(.temperamentSelected(nil)) }
+                    ForEach(store.catalog.temperaments) { temperament in
+                        TemperamentCard(
+                            temperament: temperament,
+                            isSelected: store.draft.temperamentCode == temperament.code
+                        ) { store.send(.temperamentSelected(temperament.code)) }
+                    }
+                }
+                .listRowSeparator(.hidden)
                 Section("좋아하는 것") {
                     ChoiceChips(selection: $store.draft.favorites)
                 }
@@ -23,20 +43,12 @@ struct ProfileEditorView: View {
                     ChoiceChips(selection: $store.draft.fears)
                 }
                 Section {
-                    Picker("성격", selection: $store.draft.temperament) {
-                        Text("나이에 맞게 (\(store.draft.stage.defaultTemperament.label))").tag(Temperament?.none)
-                        ForEach(Temperament.allCases) { temperament in
-                            Text(temperament.label).tag(Optional(temperament))
-                        }
-                    }
                     Picker("나를 부르는 호칭", selection: $store.draft.address) {
                         Text("부르지 않음").tag(Address?.none)
                         ForEach(Address.allCases) { address in
                             Text(address.label).tag(Optional(address))
                         }
                     }
-                } footer: {
-                    Text(store.draft.effectiveTemperament.attitude)
                 }
             }
             .navigationTitle("🐶 \(store.draft.safeName)")

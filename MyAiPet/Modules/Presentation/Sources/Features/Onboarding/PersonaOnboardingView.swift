@@ -79,21 +79,31 @@ struct PersonaOnboardingView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
+        case .breed:
+            Text("고르면 그 견종에 어울리는 성격을 먼저 골라 둘게요.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            OptionRow(title: "모르겠어요", isSelected: store.draft.breedCode == nil) { store.send(.breedSelected(nil)) }
+            ForEach(store.catalog.breeds) { breed in
+                OptionRow(title: breed.label, isSelected: store.draft.breedCode == breed.code) {
+                    store.send(.breedSelected(breed))
+                }
+            }
+
         case .age:
             PersonaAgeFields(persona: $store.draft)
 
         case .temperament:
-            OptionRow(
-                title: "나이에 맞게 (\(store.draft.stage.defaultTemperament.label))",
-                detail: store.draft.stage.defaultTemperament.attitude,
-                isSelected: store.draft.temperament == nil
+            TemperamentCard(
+                temperament: store.defaultTemperament,
+                title: "나이에 맞게 (\(store.defaultTemperament.label))",
+                isSelected: store.draft.temperamentCode == nil
             ) { store.send(.temperamentSelected(nil)) }
-            ForEach(Temperament.allCases) { temperament in
-                OptionRow(
-                    title: temperament.label,
-                    detail: temperament.attitude,
-                    isSelected: store.draft.temperament == temperament
-                ) { store.send(.temperamentSelected(temperament)) }
+            ForEach(store.catalog.temperaments) { temperament in
+                TemperamentCard(
+                    temperament: temperament,
+                    isSelected: store.draft.temperamentCode == temperament.code
+                ) { store.send(.temperamentSelected(temperament.code)) }
             }
 
         case .favorites:
@@ -113,13 +123,15 @@ struct PersonaOnboardingView: View {
         case .confirm:
             VStack(spacing: 12) {
                 LabeledContent("이름", value: store.trimmedName)
+                LabeledContent("견종", value: store.catalog.breed(code: store.draft.breedCode)?.label ?? "모름")
                 LabeledContent("나이", value: "\(store.draft.ageDescription) · \(store.draft.stage.label)")
                 if let birthday = store.draft.birthday {
                     LabeledContent("생일", value: birthday.formatted(date: .long, time: .omitted))
                 }
                 LabeledContent(
                     "성격",
-                    value: store.draft.effectiveTemperament.label + (store.draft.temperament == nil ? " (나이에 맞게)" : "")
+                    value: store.catalog.temperament(for: store.draft).label
+                        + (store.draft.temperamentCode == nil ? " (나이에 맞게)" : "")
                 )
                 LabeledContent("좋아하는 것", value: summary(of: store.draft.favorites))
                 LabeledContent("무서워하는 것", value: summary(of: store.draft.fears))
@@ -143,7 +155,7 @@ struct PersonaOnboardingView: View {
 }
 
 #Preview {
-    PersonaOnboardingView(store: Store(initialState: PersonaOnboardingFeature.State()) {
+    PersonaOnboardingView(store: Store(initialState: PersonaOnboardingFeature.State(catalog: .sample)) {
         PersonaOnboardingFeature()
     })
 }

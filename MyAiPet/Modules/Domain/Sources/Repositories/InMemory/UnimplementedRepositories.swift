@@ -5,7 +5,7 @@ import IssueReporting
 public struct UnimplementedPersonaRepository: PersonaRepository {
     public init() {}
 
-    public func load() async throws -> PetPersona? {
+    public func load() async throws -> PersonaSnapshot {
         throw unimplementedFailure("PersonaRepository.load")
     }
 

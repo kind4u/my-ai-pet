@@ -5,12 +5,17 @@ import Domain
 public struct PersonaOnboardingFeature: Sendable {
     @ObservableState
     public struct State: Equatable {
+        let catalog: PersonaCatalog
         var draft = PetPersona(name: "", ageMonths: PetPersona.default.ageMonths)
         var step = Step.name
         var isSaving = false
         var saveError: String?
 
-        public init() {}
+        public init(catalog: PersonaCatalog) {
+            self.catalog = catalog
+        }
+
+        var defaultTemperament: Temperament { catalog.defaultTemperament(for: draft.stage) }
 
         var trimmedName: String {
             draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -23,18 +28,21 @@ public struct PersonaOnboardingFeature: Sendable {
         var nextTitle: String {
             switch step {
             case .confirm: "시작하기"
-            case .favorites where draft.favorites.isEmpty, .fears where draft.fears.isEmpty: "건너뛰기"
+            case .breed where draft.breedCode == nil,
+                 .favorites where draft.favorites.isEmpty,
+                 .fears where draft.fears.isEmpty: "건너뛰기"
             default: "다음"
             }
         }
     }
 
     enum Step: Int, CaseIterable {
-        case name, age, temperament, favorites, fears, address, confirm
+        case name, breed, age, temperament, favorites, fears, address, confirm
 
         var title: String {
             switch self {
             case .name: "우리 강아지 이름이 뭐예요?"
+            case .breed: "어떤 견종이에요?"
             case .age: "몇 살이에요?"
             case .temperament: "어떤 성격이에요?"
             case .favorites: "좋아하는 게 있어요?"
@@ -48,14 +56,15 @@ public struct PersonaOnboardingFeature: Sendable {
     public enum Action: BindableAction {
         case binding(BindingAction<State>)
         case backTapped
-        case temperamentSelected(Temperament?)
+        case breedSelected(Breed?)
+        case temperamentSelected(String?)
         case addressSelected(Address?)
         case advanceTapped
         case saveResponse(Result<PetPersona, any Error>)
         case delegate(Delegate)
 
         public enum Delegate {
-            case finished(PetPersona)
+            case finished(PetPersona, PersonaCatalog)
         }
     }
 
@@ -74,8 +83,15 @@ public struct PersonaOnboardingFeature: Sendable {
                 state.move(by: -1)
                 return .none
 
-            case .temperamentSelected(let temperament):
-                state.draft.temperament = temperament
+            case .breedSelected(let breed):
+                state.draft.breedCode = breed?.code
+                if let code = breed?.defaultTemperamentCode {
+                    state.draft.temperamentCode = code
+                }
+                return .none
+
+            case .temperamentSelected(let code):
+                state.draft.temperamentCode = code
                 return .none
 
             case .addressSelected(let address):
@@ -97,7 +113,7 @@ public struct PersonaOnboardingFeature: Sendable {
 
             case .saveResponse(.success(let saved)):
                 state.isSaving = false
-                return .send(.delegate(.finished(saved)))
+                return .send(.delegate(.finished(saved, state.catalog)))
 
             case .saveResponse(.failure):
                 state.isSaving = false

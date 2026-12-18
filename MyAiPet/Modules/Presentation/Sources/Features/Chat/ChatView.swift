@@ -14,7 +14,7 @@ struct ChatView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("🐶 \(store.persona.safeName) · \(store.persona.ageDescription)")
                         .font(.headline)
-                    Text("\(store.persona.stage.label) · \(store.persona.effectiveTemperament.label)")
+                    Text(headerDetail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -101,6 +101,12 @@ struct ChatView: View {
         }
     }
 
+    private var headerDetail: String {
+        [store.catalog.breed(code: store.persona.breedCode)?.label, store.persona.stage.label, store.temperament.label]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
     private func presentSheet(_ action: ChatFeature.Action) {
         isInputFocused = false
         store.send(action)
@@ -158,7 +164,7 @@ private struct MessageBubble: View {
 }
 
 #Preview {
-    ChatView(store: Store(initialState: ChatFeature.State(persona: .default, mood: PetMood(value: 63, absenceDelta: 0))) {
+    ChatView(store: Store(initialState: ChatFeature.State(persona: .default, catalog: .sample, mood: PetMood(value: 63, absenceDelta: 0))) {
         ChatFeature()
     })
 }
