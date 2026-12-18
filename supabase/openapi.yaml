@@ -149,11 +149,13 @@ paths:
       operationId: getPersona
       responses:
         "200":
-          description: 저장된 페르소나. 아직 없으면 `persona`가 `null`이고, 앱은 이때 온보딩을 보여 줍니다.
+          description: |
+            저장된 페르소나와 성격·견종 목록. 아직 페르소나가 없으면 `persona`가 `null`이고, 앱은 이때 온보딩을 보여 줍니다.
+            `catalog`는 페르소나가 없어도 항상 옵니다. 성격·견종·고정 대사의 원본은 DB이고, 앱은 하드코딩하지 않고 이 값을 씁니다.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PersonaResponse"
+                $ref: "#/components/schemas/PersonaWithCatalogResponse"
               examples:
                 saved:
                   value:
@@ -162,11 +164,30 @@ paths:
                       ageMonths: 26
                       birthday: "2024-10-03"
                       temperament: null
+                      breed: maltese
                       address: olderSisterF
                       favorites: [walk, treats]
                       fears: [thunder]
+                    catalog: &catalog
+                      temperaments:
+                        - code: lively
+                          label: 활발함
+                          energy: 5
+                          affection: 4
+                          courage: 4
+                          attitude: 늘 신나 있고 호기심이 많아. …
+                          speech: 느낌표를 자주 쓰고 신난 티를 숨기지 못해.
+                          offTopicReply: 멍? 그게 뭐야?! 몰라 몰라, 우리 놀자!
+                          cooldownReply: 헥헥, 너무 신나게 놀았더니 졸려… 조금만 자고 올게!
+                      breeds:
+                        - { code: maltese, label: 말티즈, size: small, defaultTemperament: sweet }
+                        - { code: mixed, label: 믹스견, size: null, defaultTemperament: null }
+                      stageDefaults: { puppy: lively, young: lively, adult: sweet, senior: calm }
                 empty:
-                  value: { persona: null }
+                  summary: 아직 페르소나 없음
+                  value:
+                    persona: null
+                    catalog: *catalog
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
@@ -179,7 +200,8 @@ paths:
         일부만 바꾸는 API는 없으므로, 수정할 때는 `GET`으로 받은 값에서 바꾼 뒤 전체를 보내세요. 보내지 않은 필드는 기본값으로 저장됩니다.
 
         서버가 검증한 뒤 저장하고, 실제로 저장된 값을 돌려줍니다.
-        목록에 없는 코드는 버리고, 범위를 벗어난 값은 기본값으로 바꿉니다.
+        `temperament`·`breed`가 catalog에 없는 코드면 400(`unknown_code`)으로 거부합니다.
+        그 밖의 목록에 없는 코드(`address`·`favorites`·`fears`)는 버리고, 범위를 벗어난 값은 기본값으로 바꿉니다.
       operationId: putPersona
       requestBody:
         required: true
@@ -192,6 +214,7 @@ paths:
               ageMonths: 26
               birthday: "2024-10-03"
               temperament: lively
+              breed: maltese
               address: olderSisterF
               favorites: [walk, treats]
               fears: [thunder]
@@ -203,7 +226,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/PersonaResponse"
         "400":
-          description: 본문이 JSON이 아니거나(`invalid_json`), `name`이 비었음(`invalid_request`)
+          description: 본문이 JSON이 아니거나(`invalid_json`), `name`이 비었거나(`invalid_request`), `temperament`·`breed`가 목록에 없음(`unknown_code`)
           content:
             application/json:
               schema:
@@ -591,7 +614,7 @@ components:
     Persona:
       type: object
       description: |
-        펫 성격. 값이 없거나 잘못되면 서버가 기본값으로 바꿔서 쓰고, 요청을 거부하지는 않습니다.
+        펫 페르소나. `temperament`·`breed`가 목록에 없으면 저장을 거부하고, 나머지 값은 없거나 잘못되면 서버가 기본값으로 바꿔서 씁니다.
       properties:
         name:
           type: string
@@ -610,8 +633,10 @@ components:
           description: 시간대 없는 날짜(YYYY-MM-DD). 미래이거나 20년보다 오래됐으면 버립니다.
         temperament:
           type: [string, "null"]
-          enum: [lively, calm, sweet, shy, aloof, null]
-          description: "`null`이면 나이에 맞는 기본 성격을 씁니다."
+          description: "`catalog.temperaments`의 `code`. `null`이면 `catalog.stageDefaults`의 나이별 기본 성격을 씁니다."
+        breed:
+          type: [string, "null"]
+          description: "`catalog.breeds`의 `code`. 모르면 `null`"
         address:
           type: [string, "null"]
           enum: [mom, dad, olderSisterF, olderBrotherF, olderSisterM, olderBrotherM, null]
@@ -637,6 +662,67 @@ components:
           oneOf:
             - $ref: "#/components/schemas/Persona"
             - type: "null"
+
+    PersonaWithCatalogResponse:
+      allOf:
+        - $ref: "#/components/schemas/PersonaResponse"
+        - type: object
+          required: [catalog]
+          properties:
+            catalog:
+              $ref: "#/components/schemas/PersonaCatalog"
+
+    PersonaCatalog:
+      type: object
+      required: [temperaments, breeds, stageDefaults]
+      properties:
+        temperaments:
+          type: array
+          minItems: 1
+          description: 화면에 보여 줄 순서대로
+          items:
+            $ref: "#/components/schemas/Temperament"
+        breeds:
+          type: array
+          description: 화면에 보여 줄 순서대로
+          items:
+            $ref: "#/components/schemas/Breed"
+        stageDefaults:
+          type: object
+          description: 성격을 고르지 않았을 때 나이 단계별로 쓰는 성격 코드
+          required: [puppy, young, adult, senior]
+          properties:
+            puppy: { type: string }
+            young: { type: string }
+            adult: { type: string }
+            senior: { type: string }
+
+    Temperament:
+      type: object
+      required: [code, label, energy, affection, courage, attitude, speech, offTopicReply, cooldownReply]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        energy: { type: integer, minimum: 1, maximum: 5, description: 활발함 수치 }
+        affection: { type: integer, minimum: 1, maximum: 5, description: 애교 수치 }
+        courage: { type: integer, minimum: 1, maximum: 5, description: 용기 수치 }
+        attitude: { type: string, description: 성격 설명. 프롬프트에도 그대로 들어갑니다. }
+        speech: { type: string, description: 말투. 프롬프트에만 씁니다. }
+        offTopicReply: { type: string, description: "`offTopicFallback`·`leakFallback`일 때 앱이 보여 주는 문구" }
+        cooldownReply: { type: string, description: "`cooldown`일 때 앱이 보여 주는 문구" }
+
+    Breed:
+      type: object
+      required: [code, label, size, defaultTemperament]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        size:
+          type: [string, "null"]
+          enum: [small, medium, large, null]
+        defaultTemperament:
+          type: [string, "null"]
+          description: 온보딩에서 견종을 고르면 먼저 골라 두는 성격 코드
 
     MoodState:
       type: object

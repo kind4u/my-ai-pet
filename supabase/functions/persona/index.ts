@@ -1,6 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
-import { loadPersona, savePersona } from "../_shared/personas.ts"
+import { loadCatalog } from "../_shared/catalog.ts"
+import { UnknownCodeError, loadPersona, savePersona } from "../_shared/personas.ts"
 import { parsePersona } from "../_shared/prompts.ts"
 
 export default {
@@ -10,7 +11,9 @@ export default {
 
     try {
       if (req.method === "GET") {
-        return Response.json({ persona: await loadPersona(db, userId) })
+        // 온보딩에서도 성격·견종 목록이 필요해서 페르소나가 없어도 catalog는 항상 줌
+        const [persona, catalog] = await Promise.all([loadPersona(db, userId), loadCatalog(db)])
+        return Response.json({ persona, catalog })
       }
 
       if (req.method === "PUT") {
@@ -23,7 +26,14 @@ export default {
         if (typeof body?.name !== "string" || !body.name.trim()) {
           return Response.json({ error: "invalid_request" }, { status: 400 })
         }
-        await savePersona(db, userId, parsePersona(body))
+        try {
+          await savePersona(db, userId, parsePersona(body))
+        } catch (error) {
+          if (error instanceof UnknownCodeError) {
+            return Response.json({ error: "unknown_code" }, { status: 400 })
+          }
+          throw error
+        }
         return Response.json({ persona: await loadPersona(db, userId) })
       }
 
