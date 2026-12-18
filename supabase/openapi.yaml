@@ -180,8 +180,8 @@ paths:
                           offTopicReply: 멍? 그게 뭐야?! 몰라 몰라, 우리 놀자!
                           cooldownReply: 헥헥, 너무 신나게 놀았더니 졸려… 조금만 자고 올게!
                       breeds:
-                        - { code: maltese, label: 말티즈, size: small, defaultTemperament: sweet }
-                        - { code: mixed, label: 믹스견, size: null, defaultTemperament: null }
+                        - { code: maltese, label: 말티즈, size: small }
+                        - { code: shiba, label: 시바이누, size: medium }
                       stageDefaults: { puppy: lively, young: lively, adult: sweet, senior: calm }
                 empty:
                   summary: 아직 페르소나 없음
@@ -713,16 +713,11 @@ components:
 
     Breed:
       type: object
-      required: [code, label, size, defaultTemperament]
+      required: [code, label, size]
       properties:
         code: { type: string }
         label: { type: string }
-        size:
-          type: [string, "null"]
-          enum: [small, medium, large, null]
-        defaultTemperament:
-          type: [string, "null"]
-          description: 온보딩에서 견종을 고르면 먼저 골라 두는 성격 코드
+        size: { type: string, enum: [small, medium, large] }
 
     MoodState:
       type: object

@@ -18,8 +18,7 @@ export interface Temperament {
 export interface Breed {
   code: string
   label: string
-  size: "small" | "medium" | "large" | null
-  defaultTemperament: string | null
+  size: "small" | "medium" | "large"
 }
 
 export interface Catalog {
@@ -33,7 +32,7 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
     db.from("temperaments")
       .select("code, label, energy, affection, courage, attitude, speech, off_topic_reply, cooldown_reply")
       .order("sort_order"),
-    db.from("breeds").select("code, label, size, default_temperament").order("sort_order"),
+    db.from("breeds").select("code, label, size").order("label"),
     db.from("life_stages").select("code, default_temperament"),
   ])
   for (const { error } of [temperaments, breeds, stages]) {
@@ -59,7 +58,6 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
       code: row.code,
       label: row.label,
       size: row.size,
-      defaultTemperament: row.default_temperament,
     })),
     stageDefaults: Object.fromEntries(
       // deno-lint-ignore no-explicit-any
