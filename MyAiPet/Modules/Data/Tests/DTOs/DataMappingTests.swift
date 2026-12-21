@@ -73,7 +73,7 @@ struct DataMappingTests {
                 "breeds": .array([
                     .object([
                         "code": .string("shiba"), "label": .string("시바이누"),
-                        "size": .string("medium"), "isSpecial": .bool(true),
+                        "size": .string("medium"), "isRare": .bool(true),
                     ]),
                 ]),
                 "adoptionSources": .array([
@@ -97,7 +97,7 @@ struct DataMappingTests {
         #expect(snapshot.persona == nil)
         #expect(snapshot.catalog.temperaments.map(\.code) == ["lively"])
         #expect(snapshot.catalog.temperaments.first?.energy == 5)
-        #expect(snapshot.catalog.breeds == [Breed(code: "shiba", label: "시바이누", size: .medium, isSpecial: true)])
+        #expect(snapshot.catalog.breeds == [Breed(code: "shiba", label: "시바이누", size: .medium, isRare: true)])
         #expect(snapshot.catalog.adoptionSources.first?.ageRange == 12...24)
         #expect(snapshot.candidates == [
             AdoptionCandidate(slot: 1, sourceCode: "kennel", breedCode: "shiba", temperamentCode: "lively", ageMonths: 12),

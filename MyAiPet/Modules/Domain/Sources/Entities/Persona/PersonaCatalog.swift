@@ -104,21 +104,21 @@ public struct Breed: Equatable, Identifiable, Sendable {
     public let label: String
     public let size: Size
     /// 입양 후보에 드물게 나오는 견종이에요.
-    public let isSpecial: Bool
+    public let isRare: Bool
 
     public var id: String { code }
 
-    public init(code: String, label: String, size: Size, isSpecial: Bool) {
+    public init(code: String, label: String, size: Size, isRare: Bool) {
         self.code = code
         self.label = label
         self.size = size
-        self.isSpecial = isSpecial
+        self.isRare = isRare
     }
 }
 
 public struct AdoptionSource: Equatable, Identifiable, Sendable {
-    /// 특별 견종이 나올 가능성이에요. 정확한 확률은 서버만 알아요.
-    public enum SpecialChance: String, Sendable {
+    /// 희귀 견종이 나올 가능성이에요. 정확한 확률은 서버만 알아요.
+    public enum RareChance: String, Sendable {
         case high, slightlyHigh, normal, low
 
         public var label: String {
@@ -138,7 +138,7 @@ public struct AdoptionSource: Equatable, Identifiable, Sendable {
     public let ageRange: ClosedRange<Int>
     /// false면 입양한 뒤 파양할 수 없어요.
     public let rehomable: Bool
-    public let specialChance: SpecialChance
+    public let rareChance: RareChance
 
     public var id: String { code }
 
@@ -149,7 +149,7 @@ public struct AdoptionSource: Equatable, Identifiable, Sendable {
         candidateCount: Int,
         ageRange: ClosedRange<Int>,
         rehomable: Bool,
-        specialChance: SpecialChance
+        rareChance: RareChance
     ) {
         self.code = code
         self.label = label
@@ -157,7 +157,7 @@ public struct AdoptionSource: Equatable, Identifiable, Sendable {
         self.candidateCount = candidateCount
         self.ageRange = ageRange
         self.rehomable = rehomable
-        self.specialChance = specialChance
+        self.rareChance = rareChance
     }
 }
 

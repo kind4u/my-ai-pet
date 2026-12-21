@@ -26,7 +26,7 @@ struct SourceCard: View {
                 VStack(spacing: 4) {
                     ParameterRow(title: "후보", value: "\(source.candidateCount)마리")
                     ParameterRow(title: "나이", value: ages)
-                    ParameterRow(title: "특별 견종", value: source.specialChance.label)
+                    ParameterRow(title: "희귀 견종", value: source.rareChance.label)
                 }
                 Spacer(minLength: 0)
             }

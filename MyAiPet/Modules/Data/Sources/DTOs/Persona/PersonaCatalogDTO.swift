@@ -36,7 +36,7 @@ enum PersonaCatalogDTO {
               let label = json["label"]?.stringValue,
               let size = json["size"]?.stringValue.flatMap(Breed.Size.init(rawValue:))
         else { return nil }
-        return Breed(code: code, label: label, size: size, isSpecial: json["isSpecial"]?.boolValue ?? false)
+        return Breed(code: code, label: label, size: size, isRare: json["isRare"]?.boolValue ?? false)
     }
 
     private static func adoptionSource(_ json: JSONValue) -> AdoptionSource? {
@@ -54,7 +54,7 @@ enum PersonaCatalogDTO {
             candidateCount: count,
             ageRange: minAge...maxAge,
             rehomable: json["rehomable"]?.boolValue ?? true,
-            specialChance: json["specialChance"]?.stringValue.flatMap(AdoptionSource.SpecialChance.init(rawValue:)) ?? .normal
+            rareChance: json["rareChance"]?.stringValue.flatMap(AdoptionSource.RareChance.init(rawValue:)) ?? .normal
         )
     }
 }

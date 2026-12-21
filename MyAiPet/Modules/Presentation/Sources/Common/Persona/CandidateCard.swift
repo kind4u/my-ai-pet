@@ -20,8 +20,8 @@ struct CandidateCard: View {
                     HStack(spacing: 6) {
                         Text(breed?.label ?? candidate.breedCode)
                             .font(.headline)
-                        if breed?.isSpecial == true {
-                            SpecialBadge()
+                        if breed?.isRare == true {
+                            RareBadge()
                         }
                         Spacer(minLength: 0)
                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -45,7 +45,7 @@ struct CandidateCard: View {
     }
 }
 
-struct SpecialBadge: View {
+struct RareBadge: View {
     var body: some View {
         Text("희귀")
             .font(.caption2.bold())
