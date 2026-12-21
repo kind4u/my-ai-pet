@@ -17,7 +17,7 @@ struct PersonaOnboardingView: View {
             .toolbar {
                 if store.canGoBack {
                     ToolbarItem(placement: .navigation) {
-                        Button("이전", systemImage: "chevron.backward") { store.send(.backTapped) }
+                        Button("이전", systemImage: "chevron.backward") { send(.backTapped) }
                             .disabled(store.isLoading)
                     }
                 }
@@ -52,7 +52,7 @@ struct PersonaOnboardingView: View {
                 .padding(.horizontal)
         }
 
-        Button { store.send(.advanceTapped) } label: {
+        Button { send(.advanceTapped) } label: {
             if store.isLoading {
                 ProgressView()
                     .tint(Brand.onPrimary)
@@ -61,6 +61,7 @@ struct PersonaOnboardingView: View {
             }
         }
         .buttonStyle(.primary)
+        .geometryGroup()
         .disabled(!store.canAdvance || store.isLoading)
         .padding(.horizontal, 20)
         .padding(.bottom, 20)
@@ -104,7 +105,7 @@ struct PersonaOnboardingView: View {
             PersonaNameField(name: $store.draft.name)
                 .textFieldStyle(.roundedBorder)
                 .focused($isNameFocused)
-                .onSubmit { store.send(.advanceTapped) }
+                .onSubmit { send(.advanceTapped) }
                 .onAppear { isNameFocused = true }
             Text("최대 \(PetPersona.nameLimit)자까지 쓸 수 있어요.")
                 .font(.footnote)
@@ -148,6 +149,11 @@ struct PersonaOnboardingView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func send(_ action: PersonaOnboardingFeature.Action) {
+        isNameFocused = false
+        store.send(action)
     }
 
     private var optionalHint: some View {
