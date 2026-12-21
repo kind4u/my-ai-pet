@@ -204,18 +204,18 @@ extension PersonaCatalog {
             ),
         ],
         breeds: [
-            Breed(code: "maltese", label: "말티즈", size: .small, isSpecial: false),
-            Breed(code: "poodle", label: "푸들", size: .small, isSpecial: false),
-            Breed(code: "shiba", label: "시바이누", size: .medium, isSpecial: true),
+            Breed(code: "maltese", label: "말티즈", size: .small, isRare: false),
+            Breed(code: "poodle", label: "푸들", size: .small, isRare: false),
+            Breed(code: "shiba", label: "시바이누", size: .medium, isRare: true),
         ],
         adoptionSources: [
             AdoptionSource(
-                code: "petShop", label: "펫샵", description: "고를 수 있는 아이가 가장 많아요.",
-                candidateCount: 3, ageRange: 3...6, rehomable: true, specialChance: .low
+                code: "petShop", label: "펫샵", description: "고를 수 있는 테피가 가장 많아요.",
+                candidateCount: 3, ageRange: 3...6, rehomable: true, rareChance: .low
             ),
             AdoptionSource(
                 code: "shelter", label: "유기견 보호소", description: "나이대가 가장 다양해요. 대신 파양할 수 없어요.",
-                candidateCount: 2, ageRange: 6...60, rehomable: false, specialChance: .slightlyHigh
+                candidateCount: 2, ageRange: 6...60, rehomable: false, rareChance: .slightlyHigh
             ),
         ]
     )!

@@ -14,7 +14,7 @@ struct GuardTestView: View {
                 Section {
                     Picker("검사", selection: $store.mode) {
                         Text("입력 검사").tag(Mode.input)
-                        Text("펫 답변 검사").tag(Mode.reply)
+                        Text("테피 답변 검사").tag(Mode.reply)
                     }
                     .pickerStyle(.segmented)
                     .disabled(store.isRunning)
@@ -78,14 +78,14 @@ struct GuardTestView: View {
     #if DEBUG
     private var adoptionResetSection: some View {
         Section {
-            Button(store.isResettingAdoption ? "지우는 중…" : "펫 지우고 입양부터 다시 하기", role: .destructive) {
+            Button(store.isResettingAdoption ? "지우는 중…" : "테피 지우고 입양부터 다시 하기", role: .destructive) {
                 isConfirmingReset = true
             }
             .disabled(store.isResettingAdoption)
-            .confirmationDialog("펫과 기억을 모두 지울까요?", isPresented: $isConfirmingReset, titleVisibility: .visible) {
+            .confirmationDialog("테피와 기억을 모두 지울까요?", isPresented: $isConfirmingReset, titleVisibility: .visible) {
                 Button("지우기", role: .destructive) { store.send(.resetAdoptionConfirmed) }
             } message: {
-                Text("서버에 저장된 펫, 뽑아 둔 입양 후보, 기억, 대화를 지워요. 되돌릴 수 없어요.")
+                Text("서버에 저장된 테피, 뽑아 둔 입양 후보, 기억, 대화를 지워요. 되돌릴 수 없어요.")
             }
             if let error = store.adoptionResetError {
                 Text(error)

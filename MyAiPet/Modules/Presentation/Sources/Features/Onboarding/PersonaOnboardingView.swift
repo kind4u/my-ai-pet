@@ -71,7 +71,7 @@ struct PersonaOnboardingView: View {
     @ViewBuilder private var content: some View {
         switch store.step {
         case .source:
-            Text("장소마다 만날 수 있는 아이가 달라요. 한 번 고르면 바꿀 수 없어요.")
+            Text("테피는 대화하고 함께 걸으며 교감하는 AI 반려동물이에요. 장소마다 만날 수 있는 테피가 달라요. 한 번 고르면 바꿀 수 없어요.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -85,7 +85,7 @@ struct PersonaOnboardingView: View {
 
         case .candidate:
             if let source = store.candidateSource {
-                Text("\(source.label)에서 만난 아이들이에요. 다시 뽑을 수 없으니 신중하게 골라 주세요.")
+                Text("\(source.label)에서 만난 테피들이에요. 다시 뽑을 수 없으니 신중하게 골라 주세요.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -142,7 +142,7 @@ struct PersonaOnboardingView: View {
                     LabeledContent("호칭", value: store.draft.address?.label ?? "부르지 않음")
                 }
                 if store.candidateSource?.rehomable == false {
-                    Text("보호소에서 데려온 아이는 파양할 수 없어요.")
+                    Text("보호소에서 데려온 테피는 파양할 수 없어요.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

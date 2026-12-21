@@ -84,7 +84,7 @@ struct PersonaOnboardingFeatureTests {
 
         await store.send(.advanceTapped) { $0.isLoading = true }
         await store.receive(\.adoptResponse.failure) {
-            $0.errorText = "이미 함께하는 강아지가 있어요."
+            $0.errorText = "이미 함께하는 테피가 있어요."
         }
         await store.receive(\.existingPersonaLoaded) {
             $0.isLoading = false
@@ -109,7 +109,7 @@ struct PersonaOnboardingFeatureTests {
 
         await store.send(.advanceTapped) { $0.isLoading = true }
         await store.receive(\.adoptResponse.failure) {
-            $0.errorText = "이미 함께하는 강아지가 있어요."
+            $0.errorText = "이미 함께하는 테피가 있어요."
         }
         await store.receive(\.existingPersonaLoaded) {
             $0.isLoading = false

@@ -63,13 +63,13 @@ public struct PersonaOnboardingFeature: Sendable {
 
         var title: String {
             switch self {
-            case .source: "어디서 강아지를 만날까요?"
-            case .candidate: "함께할 아이를 골라 주세요"
+            case .source: "어디서 테피를 만날까요?"
+            case .candidate: "함께할 테피를 골라 주세요"
             case .name: "이름을 지어 주세요"
             case .favorites: "좋아하는 게 있어요?"
             case .fears: "무서워하는 게 있어요?"
             case .address: "나를 뭐라고 부르면 좋을까요?"
-            case .confirm: "이 아이를 입양할게요"
+            case .confirm: "이 테피를 입양할게요"
             }
         }
     }
@@ -153,7 +153,7 @@ public struct PersonaOnboardingFeature: Sendable {
             case .candidatesResponse(.failure(let error as AdoptionError)),
                  .adoptResponse(.failure(let error as AdoptionError)):
                 // 응답을 못 받고 다시 시도했거나 이미 입양을 마친 경우라, 저장된 펫이 있으면 그 펫으로 넘어가요.
-                state.errorText = error == .alreadyAdopted ? "이미 함께하는 강아지가 있어요." : "고른 아이를 찾지 못했어요. 앱을 다시 열어 주세요."
+                state.errorText = error == .alreadyAdopted ? "이미 함께하는 테피가 있어요." : "고른 테피를 찾지 못했어요. 앱을 다시 열어 주세요."
                 return .run { send in
                     await send(.existingPersonaLoaded(try? await personaRepository.load().persona))
                 }
@@ -166,7 +166,7 @@ public struct PersonaOnboardingFeature: Sendable {
 
             case .candidatesResponse(.failure):
                 state.isLoading = false
-                state.errorText = "강아지들을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+                state.errorText = "테피들을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
                 return .none
 
             case .adoptResponse(.success(let persona)):
