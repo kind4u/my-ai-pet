@@ -9,7 +9,7 @@ public struct PetPersona: Equatable, Sendable {
     public var ageMonths: Int
     /// 다음에 자라는 시각이에요. 다 자랐으면 nil이에요.
     public var nextGrowthAt: Date?
-    /// `PersonaCatalog`의 성격 코드예요. nil이면 나이에 맞는 기본 성격을 써요.
+    /// `PersonaCatalog`의 성격 코드예요. 입양한 펫이면 항상 있어요.
     public var temperamentCode: String?
     public var breedCode: String?
     public var adoptionSourceCode: String?

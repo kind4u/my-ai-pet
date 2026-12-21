@@ -64,7 +64,7 @@ struct SpecialBadge: View {
             isSelected: true
         ) {}
         CandidateCard(
-            candidate: AdoptionCandidate(slot: 2, sourceCode: "petShop", breedCode: "maltese", temperamentCode: nil, ageMonths: 18),
+            candidate: AdoptionCandidate(slot: 2, sourceCode: "petShop", breedCode: "maltese", temperamentCode: "lively", ageMonths: 18),
             catalog: .sample,
             isSelected: false
         ) {}

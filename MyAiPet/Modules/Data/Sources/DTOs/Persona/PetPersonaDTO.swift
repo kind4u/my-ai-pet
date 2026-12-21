@@ -42,13 +42,14 @@ enum AdoptionCandidateDTO {
         guard let slot = json["slot"]?.intValue,
               let source = json["source"]?.stringValue,
               let breed = json["breed"]?.stringValue,
+              let temperament = json["temperament"]?.stringValue,
               let ageMonths = json["ageMonths"]?.intValue
         else { return nil }
         return AdoptionCandidate(
             slot: slot,
             sourceCode: source,
             breedCode: breed,
-            temperamentCode: json["temperament"]?.stringValue,
+            temperamentCode: temperament,
             ageMonths: ageMonths
         )
     }

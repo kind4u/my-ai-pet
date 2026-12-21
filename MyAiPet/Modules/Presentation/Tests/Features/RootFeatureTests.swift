@@ -22,7 +22,7 @@ struct RootFeatureTests {
 
     @Test("펫이 없고 뽑아 둔 후보가 있으면 후보 선택부터 보여 준다")
     func task_withPendingCandidates_showsCandidates() async {
-        let candidates = [AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: nil, ageMonths: 3)]
+        let candidates = [AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: "lively", ageMonths: 3)]
         let store = TestStore(initialState: RootFeature.State()) {
             RootFeature()
         } withDependencies: {

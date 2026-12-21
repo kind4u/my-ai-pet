@@ -3,20 +3,17 @@ public struct PersonaCatalog: Equatable, Sendable {
     public let temperaments: [Temperament]
     public let breeds: [Breed]
     public let adoptionSources: [AdoptionSource]
-    public let stageDefaults: [LifeStage: String]
 
     /// 성격이 하나도 없으면 고정 대사를 보여 줄 수 없어서 nil이에요.
     public init?(
         temperaments: [Temperament],
         breeds: [Breed],
-        adoptionSources: [AdoptionSource],
-        stageDefaults: [LifeStage: String]
+        adoptionSources: [AdoptionSource]
     ) {
         guard !temperaments.isEmpty else { return nil }
         self.temperaments = temperaments
         self.breeds = breeds
         self.adoptionSources = adoptionSources
-        self.stageDefaults = stageDefaults
     }
 
     public func adoptionSource(code: String?) -> AdoptionSource? {
@@ -31,17 +28,13 @@ public struct PersonaCatalog: Equatable, Sendable {
         breeds.first { $0.code == code }
     }
 
-    public func defaultTemperament(for stage: LifeStage) -> Temperament {
-        temperament(code: stageDefaults[stage]) ?? temperaments[0]
-    }
-
-    /// 고른 성격이 목록에서 빠졌으면 나이별 기본 성격으로 대신해요.
+    /// 성격이 없거나 목록에서 빠졌으면 첫 번째 성격으로 대신해요.
     public func temperament(for persona: PetPersona) -> Temperament {
-        temperament(code: persona.temperamentCode) ?? defaultTemperament(for: persona.stage)
+        temperament(code: persona.temperamentCode) ?? temperaments[0]
     }
 
     public func temperament(for candidate: AdoptionCandidate) -> Temperament {
-        temperament(code: candidate.temperamentCode) ?? defaultTemperament(for: candidate.stage)
+        temperament(code: candidate.temperamentCode) ?? temperaments[0]
     }
 }
 
@@ -149,14 +142,14 @@ public struct AdoptionCandidate: Equatable, Identifiable, Sendable {
     public let slot: Int
     public let sourceCode: String
     public let breedCode: String
-    public let temperamentCode: String?
+    public let temperamentCode: String
     public let ageMonths: Int
 
     public var id: Int { slot }
     public var stage: LifeStage { LifeStage(ageMonths: ageMonths) }
     public var ageDescription: String { LifeStage.ageDescription(ageMonths) }
 
-    public init(slot: Int, sourceCode: String, breedCode: String, temperamentCode: String?, ageMonths: Int) {
+    public init(slot: Int, sourceCode: String, breedCode: String, temperamentCode: String, ageMonths: Int) {
         self.slot = slot
         self.sourceCode = sourceCode
         self.breedCode = breedCode

@@ -36,11 +36,10 @@ export interface Catalog {
   temperaments: Temperament[]
   breeds: Breed[]
   adoptionSources: AdoptionSource[]
-  stageDefaults: Record<LifeStageCode, string>
 }
 
 export async function loadCatalog(db: Db): Promise<Catalog> {
-  const [temperaments, breeds, sources, stages] = await Promise.all([
+  const [temperaments, breeds, sources] = await Promise.all([
     db.from("temperaments")
       .select("code, label, energy, affection, courage, attitude, speech, off_topic_reply, cooldown_reply")
       .order("sort_order"),
@@ -48,9 +47,8 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
     db.from("adoption_sources")
       .select("code, label, description, candidate_count, min_age_months, max_age_months, rehomable")
       .order("sort_order"),
-    db.from("life_stages").select("code, default_temperament"),
   ])
-  for (const { error } of [temperaments, breeds, sources, stages]) {
+  for (const { error } of [temperaments, breeds, sources]) {
     if (error) throw error
   }
   if (!temperaments.data.length) throw new Error("empty_temperaments")
@@ -85,15 +83,10 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
       maxAgeMonths: row.max_age_months,
       rehomable: row.rehomable,
     })),
-    stageDefaults: Object.fromEntries(
-      // deno-lint-ignore no-explicit-any
-      stages.data.map((row: any) => [row.code, row.default_temperament]),
-    ) as Record<LifeStageCode, string>,
   }
 }
 
-/** 고른 성격이 목록에 없으면 나이별 기본 성격, 그것도 없으면 첫 번째 성격 */
-export function resolveTemperament(catalog: Catalog, code: string | null, stage: LifeStageCode): Temperament {
-  const find = (target: string | null | undefined) => catalog.temperaments.find((t) => t.code === target)
-  return find(code) ?? find(catalog.stageDefaults[stage]) ?? catalog.temperaments[0]
+/** 성격이 목록에 없으면 첫 번째 성격 */
+export function resolveTemperament(catalog: Catalog, code: string | null): Temperament {
+  return catalog.temperaments.find((t) => t.code === code) ?? catalog.temperaments[0]
 }

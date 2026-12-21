@@ -33,7 +33,7 @@ public final class InMemoryPersonaRepository: PersonaRepository {
                         slot: index + 1,
                         sourceCode: source.code,
                         breedCode: breed.code,
-                        temperamentCode: nil,
+                        temperamentCode: catalog.temperaments[0].code,
                         ageMonths: source.ageRange.lowerBound
                     )
                 }
@@ -217,7 +217,6 @@ extension PersonaCatalog {
                 code: "shelter", label: "유기견 보호소", description: "나이대가 가장 다양해요. 대신 파양할 수 없어요.",
                 candidateCount: 2, ageRange: 6...60, rehomable: false
             ),
-        ],
-        stageDefaults: [.puppy: "lively", .young: "lively", .adult: "calm", .senior: "calm"]
+        ]
     )!
 }

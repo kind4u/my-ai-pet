@@ -166,7 +166,7 @@ export interface Persona extends Profile {
   ageMonths: number
   /** 다음에 자라는 시각. 다 자랐으면 null */
   nextGrowthAt: string | null
-  /** temperaments.code. null이면 나이별 기본 성격 */
+  /** temperaments.code. guard-test 요청에서 빠지면 null이고 첫 번째 성격을 씀 */
   temperament: string | null
   /** breeds.code */
   breed: string | null
@@ -331,7 +331,7 @@ export function personaPrompt(
   const ageMonths = persona.ageMonths
   const stageCode = lifeStage(ageMonths)
   const stage = LIFE_STAGES[stageCode]
-  const temperament = resolveTemperament(catalog, persona.temperament, stageCode)
+  const temperament = resolveTemperament(catalog, persona.temperament)
   const breed = catalog.breeds.find((b) => b.code === persona.breed)
   const favorites = persona.favorites.map((code) => FAVORITES[code])
   const lines = [

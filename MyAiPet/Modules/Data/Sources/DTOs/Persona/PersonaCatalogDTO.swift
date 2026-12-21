@@ -6,11 +6,7 @@ enum PersonaCatalogDTO {
         let temperaments = (json["temperaments"]?.arrayValue ?? []).compactMap(temperament)
         let breeds = (json["breeds"]?.arrayValue ?? []).compactMap(breed)
         let sources = (json["adoptionSources"]?.arrayValue ?? []).compactMap(adoptionSource)
-        var stageDefaults: [LifeStage: String] = [:]
-        for stage in LifeStage.allCases {
-            stageDefaults[stage] = json["stageDefaults"]?[stage.rawValue]?.stringValue
-        }
-        return PersonaCatalog(temperaments: temperaments, breeds: breeds, adoptionSources: sources, stageDefaults: stageDefaults)
+        return PersonaCatalog(temperaments: temperaments, breeds: breeds, adoptionSources: sources)
     }
 
     private static func temperament(_ json: JSONValue) -> Temperament? {

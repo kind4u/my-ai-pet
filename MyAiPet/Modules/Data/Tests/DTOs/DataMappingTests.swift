@@ -83,7 +83,6 @@ struct DataMappingTests {
                         "rehomable": .bool(true),
                     ]),
                 ]),
-                "stageDefaults": .object(["puppy": .string("lively")]),
             ]),
             "candidates": .array([
                 .object([
@@ -100,7 +99,6 @@ struct DataMappingTests {
         #expect(snapshot.catalog.temperaments.first?.energy == 5)
         #expect(snapshot.catalog.breeds == [Breed(code: "shiba", label: "시바이누", size: .medium, isSpecial: true)])
         #expect(snapshot.catalog.adoptionSources.first?.ageRange == 12...24)
-        #expect(snapshot.catalog.stageDefaults == [.puppy: "lively"])
         #expect(snapshot.candidates == [
             AdoptionCandidate(slot: 1, sourceCode: "kennel", breedCode: "shiba", temperamentCode: "lively", ageMonths: 12),
         ])

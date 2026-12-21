@@ -8,7 +8,7 @@ import Testing
 struct PersonaOnboardingFeatureTests {
     @Test("뽑아 둔 후보가 있으면 장소 선택을 건너뛰고, 장소 단계로 돌아갈 수 없다")
     func pendingCandidates_skipSourceStep() {
-        let candidates = [AdoptionCandidate(slot: 1, sourceCode: "shelter", breedCode: "shiba", temperamentCode: nil, ageMonths: 24)]
+        let candidates = [AdoptionCandidate(slot: 1, sourceCode: "shelter", breedCode: "shiba", temperamentCode: "lively", ageMonths: 24)]
         let state = PersonaOnboardingFeature.State(catalog: .sample, candidates: candidates)
 
         #expect(state.step == .candidate)
@@ -30,9 +30,9 @@ struct PersonaOnboardingFeatureTests {
             $0.isLoading = false
             $0.step = .candidate
             $0.candidates = [
-                AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: nil, ageMonths: 3),
-                AdoptionCandidate(slot: 2, sourceCode: "petShop", breedCode: "poodle", temperamentCode: nil, ageMonths: 3),
-                AdoptionCandidate(slot: 3, sourceCode: "petShop", breedCode: "shiba", temperamentCode: nil, ageMonths: 3),
+                AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: "lively", ageMonths: 3),
+                AdoptionCandidate(slot: 2, sourceCode: "petShop", breedCode: "poodle", temperamentCode: "lively", ageMonths: 3),
+                AdoptionCandidate(slot: 3, sourceCode: "petShop", breedCode: "shiba", temperamentCode: "lively", ageMonths: 3),
             ]
         }
     }
@@ -71,7 +71,7 @@ struct PersonaOnboardingFeatureTests {
     func adopt_alreadyAdopted_showsError() async {
         var state = PersonaOnboardingFeature.State(
             catalog: .sample,
-            candidates: [AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: nil, ageMonths: 3)]
+            candidates: [AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: "lively", ageMonths: 3)]
         )
         state.selectedSlot = 1
         state.step = .confirm
@@ -96,7 +96,7 @@ struct PersonaOnboardingFeatureTests {
         let saved = PetPersona(name: "초코", ageMonths: 24)
         var state = PersonaOnboardingFeature.State(
             catalog: .sample,
-            candidates: [AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: nil, ageMonths: 3)]
+            candidates: [AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: "lively", ageMonths: 3)]
         )
         state.selectedSlot = 1
         state.step = .confirm

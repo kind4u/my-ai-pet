@@ -10,7 +10,7 @@ export interface Candidate {
   slot: number
   source: string
   breed: string
-  temperament: string | null
+  temperament: string
   ageMonths: number
 }
 
@@ -54,7 +54,7 @@ function toCandidate(row: Record<string, unknown>): Candidate {
     slot: row.slot as number,
     source: row.source as string,
     breed: row.breed as string,
-    temperament: row.temperament as string | null,
+    temperament: row.temperament as string,
     ageMonths: row.age_months as number,
   }
 }
