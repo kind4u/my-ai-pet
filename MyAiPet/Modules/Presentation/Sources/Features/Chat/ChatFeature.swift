@@ -87,6 +87,7 @@ public struct ChatFeature: Sendable {
         case binding(BindingAction<State>)
         case sceneBecameActive
         case moodVisited(PetMood)
+        case personaRefreshed(PetPersona)
         case sendTapped
         case sendResponse(userMessageID: UUID, text: String, Result<ChatOutcome, any Error>)
         case resetTapped
@@ -104,6 +105,7 @@ public struct ChatFeature: Sendable {
     @Dependency(\.chatRepository) var chatRepository
     @Dependency(\.chatActivityStore) var chatActivityStore
     @Dependency(\.moodRepository) var moodRepository
+    @Dependency(\.personaRepository) var personaRepository
     @Dependency(\.date.now) var now
     @Dependency(\.uuid) var uuid
 
@@ -117,18 +119,30 @@ public struct ChatFeature: Sendable {
                 return .none
 
             case .sceneBecameActive:
-                return .run { send in
-                    do {
-                        await send(.moodVisited(try await moodRepository.visit()))
-                    } catch {
-                        #if DEBUG
-                        print("mood visit 실패: \(error)")
-                        #endif
-                    }
-                }
+                let hasGrown = state.persona.nextGrowthAt.map { $0 <= now } ?? false
+                return .merge(
+                    .run { send in
+                        do {
+                            await send(.moodVisited(try await moodRepository.visit()))
+                        } catch {
+                            #if DEBUG
+                            print("mood visit 실패: \(error)")
+                            #endif
+                        }
+                    },
+                    hasGrown ? .run { send in
+                        if let persona = try? await personaRepository.load().persona {
+                            await send(.personaRefreshed(persona))
+                        }
+                    } : .none
+                )
 
             case .moodVisited(let mood):
                 state.mood = mood
+                return .none
+
+            case .personaRefreshed(let persona):
+                state.persona = persona
                 return .none
 
             case .sendTapped:
@@ -161,6 +175,10 @@ public struct ChatFeature: Sendable {
             case .destination(.presented(.guardTest(.delegate(.moodChanged(let mood))))):
                 state.mood = mood
                 return .none
+
+            case .destination(.presented(.guardTest(.delegate(.adoptionReset)))):
+                state.destination = nil
+                return .send(.delegate(.personaMissing))
 
             case .destination, .delegate:
                 return .none

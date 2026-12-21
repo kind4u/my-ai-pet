@@ -6,30 +6,52 @@ public struct PersonaOnboardingFeature: Sendable {
     @ObservableState
     public struct State: Equatable {
         let catalog: PersonaCatalog
-        var draft = PetPersona(name: "", ageMonths: PetPersona.default.ageMonths)
-        var step = Step.name
-        var isSaving = false
-        var saveError: String?
+        var step: Step
+        var sourceCode: String?
+        var candidates: [AdoptionCandidate]
+        var selectedSlot: Int?
+        var draft = PetPersona(name: "", ageMonths: 0)
+        var isLoading = false
+        var errorText: String?
 
-        public init(catalog: PersonaCatalog) {
+        /// 이미 뽑아 둔 후보가 있으면 장소 선택을 건너뛰어요. 장소는 한 번 고르면 바꿀 수 없어요.
+        public init(catalog: PersonaCatalog, candidates: [AdoptionCandidate] = []) {
             self.catalog = catalog
+            self.candidates = candidates
+            step = candidates.isEmpty ? .source : .candidate
         }
-
-        var defaultTemperament: Temperament { catalog.defaultTemperament(for: draft.stage) }
 
         var trimmedName: String {
             draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
+        var selectedCandidate: AdoptionCandidate? {
+            candidates.first { $0.slot == selectedSlot }
+        }
+
+        /// 서버가 돌려준 세트의 장소예요. 고른 장소와 다를 수 있어요.
+        var candidateSource: AdoptionSource? {
+            catalog.adoptionSource(code: candidates.first?.sourceCode)
+        }
+
+        var canGoBack: Bool {
+            step.rawValue > Step.candidate.rawValue
+        }
+
         var canAdvance: Bool {
-            step != .name || !trimmedName.isEmpty
+            switch step {
+            case .source: sourceCode != nil
+            case .candidate: selectedSlot != nil
+            case .name: !trimmedName.isEmpty
+            default: true
+            }
         }
 
         var nextTitle: String {
             switch step {
-            case .confirm: "시작하기"
-            case .breed where draft.breedCode == nil,
-                 .favorites where draft.favorites.isEmpty,
+            case .source: "이곳에서 만나기"
+            case .confirm: "입양하기"
+            case .favorites where draft.favorites.isEmpty,
                  .fears where draft.fears.isEmpty: "건너뛰기"
             default: "다음"
             }
@@ -37,18 +59,17 @@ public struct PersonaOnboardingFeature: Sendable {
     }
 
     enum Step: Int, CaseIterable {
-        case name, breed, age, temperament, favorites, fears, address, confirm
+        case source, candidate, name, favorites, fears, address, confirm
 
         var title: String {
             switch self {
-            case .name: "우리 강아지 이름이 뭐예요?"
-            case .breed: "어떤 견종이에요?"
-            case .age: "몇 살이에요?"
-            case .temperament: "어떤 성격이에요?"
+            case .source: "어디서 강아지를 만날까요?"
+            case .candidate: "함께할 아이를 골라 주세요"
+            case .name: "이름을 지어 주세요"
             case .favorites: "좋아하는 게 있어요?"
             case .fears: "무서워하는 게 있어요?"
             case .address: "나를 뭐라고 부르면 좋을까요?"
-            case .confirm: "이렇게 소개할게요"
+            case .confirm: "이 아이를 입양할게요"
             }
         }
     }
@@ -56,11 +77,13 @@ public struct PersonaOnboardingFeature: Sendable {
     public enum Action: BindableAction {
         case binding(BindingAction<State>)
         case backTapped
-        case breedSelected(Breed?)
-        case temperamentSelected(String?)
+        case sourceSelected(String)
+        case candidateSelected(Int)
         case addressSelected(Address?)
         case advanceTapped
-        case saveResponse(Result<PetPersona, any Error>)
+        case candidatesResponse(Result<[AdoptionCandidate], any Error>)
+        case adoptResponse(Result<PetPersona, any Error>)
+        case existingPersonaLoaded(PetPersona?)
         case delegate(Delegate)
 
         public enum Delegate {
@@ -80,18 +103,16 @@ public struct PersonaOnboardingFeature: Sendable {
                 return .none
 
             case .backTapped:
+                guard state.canGoBack else { return .none }
                 state.move(by: -1)
                 return .none
 
-            case .breedSelected(let breed):
-                state.draft.breedCode = breed?.code
-                if let code = breed?.defaultTemperamentCode {
-                    state.draft.temperamentCode = code
-                }
+            case .sourceSelected(let code):
+                state.sourceCode = code
                 return .none
 
-            case .temperamentSelected(let code):
-                state.draft.temperamentCode = code
+            case .candidateSelected(let slot):
+                state.selectedSlot = slot
                 return .none
 
             case .addressSelected(let address):
@@ -99,25 +120,62 @@ public struct PersonaOnboardingFeature: Sendable {
                 return .none
 
             case .advanceTapped:
-                guard state.canAdvance, !state.isSaving else { return .none }
-                guard state.step == .confirm else {
+                guard state.canAdvance, !state.isLoading else { return .none }
+                switch state.step {
+                case .source:
+                    guard let source = state.sourceCode else { return .none }
+                    state.errorText = nil
+                    state.isLoading = true
+                    return .run { send in
+                        await send(.candidatesResponse(Result { try await personaRepository.drawCandidates(source: source) }))
+                    }
+
+                case .confirm:
+                    guard let slot = state.selectedSlot else { return .none }
+                    state.draft.name = state.trimmedName
+                    state.errorText = nil
+                    state.isLoading = true
+                    return .run { [draft = state.draft] send in
+                        await send(.adoptResponse(Result { try await personaRepository.adopt(slot: slot, profile: draft) }))
+                    }
+
+                default:
                     state.move(by: 1)
                     return .none
                 }
-                state.draft.name = state.trimmedName
-                state.saveError = nil
-                state.isSaving = true
-                return .run { [draft = state.draft] send in
-                    await send(.saveResponse(Result { try await personaRepository.save(draft) }))
+
+            case .candidatesResponse(.success(let candidates)):
+                state.isLoading = false
+                state.candidates = candidates
+                state.step = .candidate
+                return .none
+
+            case .candidatesResponse(.failure(let error as AdoptionError)),
+                 .adoptResponse(.failure(let error as AdoptionError)):
+                // 응답을 못 받고 다시 시도했거나 이미 입양을 마친 경우라, 저장된 펫이 있으면 그 펫으로 넘어가요.
+                state.errorText = error == .alreadyAdopted ? "이미 함께하는 강아지가 있어요." : "고른 아이를 찾지 못했어요. 앱을 다시 열어 주세요."
+                return .run { send in
+                    await send(.existingPersonaLoaded(try? await personaRepository.load().persona))
                 }
 
-            case .saveResponse(.success(let saved)):
-                state.isSaving = false
-                return .send(.delegate(.finished(saved, state.catalog)))
+            case .existingPersonaLoaded(let persona):
+                state.isLoading = false
+                guard let persona else { return .none }
+                state.errorText = nil
+                return .send(.delegate(.finished(persona, state.catalog)))
 
-            case .saveResponse(.failure):
-                state.isSaving = false
-                state.saveError = "저장하지 못했어요. 잠시 후 다시 시도해 주세요."
+            case .candidatesResponse(.failure):
+                state.isLoading = false
+                state.errorText = "강아지들을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+                return .none
+
+            case .adoptResponse(.success(let persona)):
+                state.isLoading = false
+                return .send(.delegate(.finished(persona, state.catalog)))
+
+            case .adoptResponse(.failure):
+                state.isLoading = false
+                state.errorText = "입양하지 못했어요. 잠시 후 다시 시도해 주세요."
                 return .none
 
             case .delegate:

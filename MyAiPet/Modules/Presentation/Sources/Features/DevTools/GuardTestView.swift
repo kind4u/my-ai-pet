@@ -6,6 +6,7 @@ struct GuardTestView: View {
     private typealias Mode = GuardTestFeature.Mode
 
     @Bindable var store: StoreOf<GuardTestFeature>
+    @State private var isConfirmingReset = false
 
     var body: some View {
         NavigationStack {
@@ -53,6 +54,7 @@ struct GuardTestView: View {
 
                 #if DEBUG
                 moodSection
+                adoptionResetSection
                 Section {
                     Button("저장된 기억 · 주입 검사") { store.send(.memoryDebugTapped) }
                 }
@@ -70,6 +72,33 @@ struct GuardTestView: View {
             }
         }
     }
+
+    // MARK: 입양 초기화
+
+    #if DEBUG
+    private var adoptionResetSection: some View {
+        Section {
+            Button(store.isResettingAdoption ? "지우는 중…" : "펫 지우고 입양부터 다시 하기", role: .destructive) {
+                isConfirmingReset = true
+            }
+            .disabled(store.isResettingAdoption)
+            .confirmationDialog("펫과 기억을 모두 지울까요?", isPresented: $isConfirmingReset, titleVisibility: .visible) {
+                Button("지우기", role: .destructive) { store.send(.resetAdoptionConfirmed) }
+            } message: {
+                Text("서버에 저장된 펫, 뽑아 둔 입양 후보, 기억, 대화를 지워요. 되돌릴 수 없어요.")
+            }
+            if let error = store.adoptionResetError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        } header: {
+            Text("입양 초기화")
+        } footer: {
+            Text("GUARD_TEST_USER_IDS에 등록된 계정만 돼요.")
+        }
+    }
+    #endif
 
     // MARK: 기분 조정
 
@@ -95,7 +124,7 @@ struct GuardTestView: View {
         } header: {
             Text("기분 조정")
         } footer: {
-            Text("서버의 기분 값을 강제로 바꿔요. 변동 기록은 남기지 않고, 마지막 접속 시각도 지금으로 맞춰요.")
+            Text("서버의 기분 값을 강제로 바꿔요. 마지막 접속 시각도 지금으로 맞춰요.")
         }
     }
     #endif

@@ -33,7 +33,7 @@ struct PetPersonaTests {
 
     @Test("성격이 하나도 없는 목록은 만들 수 없다")
     func catalog_requiresTemperament() {
-        #expect(PersonaCatalog(temperaments: [], breeds: [], stageDefaults: [:]) == nil)
+        #expect(PersonaCatalog(temperaments: [], breeds: [], adoptionSources: [], stageDefaults: [:]) == nil)
     }
 
     @Test("나이 표시는 0살이면 개월만, 딱 맞는 해면 살만 쓴다")

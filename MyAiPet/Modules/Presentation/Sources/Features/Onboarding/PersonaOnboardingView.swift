@@ -15,10 +15,10 @@ struct PersonaOnboardingView: View {
                 main
             }
             .toolbar {
-                if store.step != .name {
+                if store.canGoBack {
                     ToolbarItem(placement: .navigation) {
                         Button("이전", systemImage: "chevron.backward") { store.send(.backTapped) }
-                            .disabled(store.isSaving)
+                            .disabled(store.isLoading)
                     }
                 }
             }
@@ -45,15 +45,15 @@ struct PersonaOnboardingView: View {
             .padding()
         }
 
-        if let saveError = store.saveError {
-            Text(saveError)
+        if let errorText = store.errorText {
+            Text(errorText)
                 .font(.footnote)
                 .foregroundStyle(.red)
                 .padding(.horizontal)
         }
 
         Button { store.send(.advanceTapped) } label: {
-            if store.isSaving {
+            if store.isLoading {
                 ProgressView()
                     .tint(Brand.onPrimary)
             } else {
@@ -61,7 +61,7 @@ struct PersonaOnboardingView: View {
             }
         }
         .buttonStyle(.primary)
-        .disabled(!store.canAdvance || store.isSaving)
+        .disabled(!store.canAdvance || store.isLoading)
         .padding(.horizontal, 20)
         .padding(.bottom, 20)
         .padding(.top, 8)
@@ -69,7 +69,38 @@ struct PersonaOnboardingView: View {
 
     @ViewBuilder private var content: some View {
         switch store.step {
+        case .source:
+            Text("장소마다 만날 수 있는 아이가 달라요. 한 번 고르면 바꿀 수 없어요.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            ForEach(store.catalog.adoptionSources) { source in
+                OptionRow(
+                    title: source.label,
+                    detail: sourceDetail(source),
+                    isSelected: store.sourceCode == source.code
+                ) { store.send(.sourceSelected(source.code)) }
+            }
+
+        case .candidate:
+            if let source = store.candidateSource {
+                Text("\(source.label)에서 만난 아이들이에요. 다시 뽑을 수 없으니 신중하게 골라 주세요.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(store.candidates) { candidate in
+                CandidateCard(
+                    candidate: candidate,
+                    catalog: store.catalog,
+                    isSelected: store.selectedSlot == candidate.slot
+                ) { store.send(.candidateSelected(candidate.slot)) }
+            }
+
         case .name:
+            if let candidate = store.selectedCandidate {
+                PetImage(breedCode: candidate.breedCode, stage: candidate.stage)
+                    .frame(width: 120, height: 120)
+                    .frame(maxWidth: .infinity)
+            }
             PersonaNameField(name: $store.draft.name)
                 .textFieldStyle(.roundedBorder)
                 .focused($isNameFocused)
@@ -78,33 +109,6 @@ struct PersonaOnboardingView: View {
             Text("최대 \(PetPersona.nameLimit)자까지 쓸 수 있어요.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-
-        case .breed:
-            Text("고르면 그 견종에 어울리는 성격을 먼저 골라 둘게요.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            OptionRow(title: "모르겠어요", isSelected: store.draft.breedCode == nil) { store.send(.breedSelected(nil)) }
-            ForEach(store.catalog.breeds) { breed in
-                OptionRow(title: breed.label, isSelected: store.draft.breedCode == breed.code) {
-                    store.send(.breedSelected(breed))
-                }
-            }
-
-        case .age:
-            PersonaAgeFields(persona: $store.draft)
-
-        case .temperament:
-            TemperamentCard(
-                temperament: store.defaultTemperament,
-                title: "나이에 맞게 (\(store.defaultTemperament.label))",
-                isSelected: store.draft.temperamentCode == nil
-            ) { store.send(.temperamentSelected(nil)) }
-            ForEach(store.catalog.temperaments) { temperament in
-                TemperamentCard(
-                    temperament: temperament,
-                    isSelected: store.draft.temperamentCode == temperament.code
-                ) { store.send(.temperamentSelected(temperament.code)) }
-            }
 
         case .favorites:
             optionalHint
@@ -121,26 +125,34 @@ struct PersonaOnboardingView: View {
             }
 
         case .confirm:
-            VStack(spacing: 12) {
-                LabeledContent("이름", value: store.trimmedName)
-                LabeledContent("견종", value: store.catalog.breed(code: store.draft.breedCode)?.label ?? "모름")
-                LabeledContent("나이", value: "\(store.draft.ageDescription) · \(store.draft.stage.label)")
-                if let birthday = store.draft.birthday {
-                    LabeledContent("생일", value: birthday.formatted(date: .long, time: .omitted))
+            if let candidate = store.selectedCandidate {
+                PetImage(breedCode: candidate.breedCode, stage: candidate.stage)
+                    .frame(width: 160, height: 160)
+                    .frame(maxWidth: .infinity)
+                VStack(spacing: 12) {
+                    LabeledContent("이름", value: store.trimmedName)
+                    LabeledContent("견종", value: store.catalog.breed(code: candidate.breedCode)?.label ?? candidate.breedCode)
+                    LabeledContent("나이", value: "\(candidate.ageDescription) · \(candidate.stage.label)")
+                    LabeledContent("성격", value: store.catalog.temperament(for: candidate).label)
+                    LabeledContent("좋아하는 것", value: summary(of: store.draft.favorites))
+                    LabeledContent("무서워하는 것", value: summary(of: store.draft.fears))
+                    LabeledContent("호칭", value: store.draft.address?.label ?? "부르지 않음")
                 }
-                LabeledContent(
-                    "성격",
-                    value: store.catalog.temperament(for: store.draft).label
-                        + (store.draft.temperamentCode == nil ? " (나이에 맞게)" : "")
-                )
-                LabeledContent("좋아하는 것", value: summary(of: store.draft.favorites))
-                LabeledContent("무서워하는 것", value: summary(of: store.draft.fears))
-                LabeledContent("호칭", value: store.draft.address?.label ?? "부르지 않음")
+                if store.candidateSource?.rehomable == false {
+                    Text("보호소에서 데려온 아이는 파양할 수 없어요.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
-            Text("나중에 대화 화면의 프로필 편집에서 바꿀 수 있어요.")
+            Text("이름과 좋아하는 것, 호칭은 나중에 프로필 편집에서 바꿀 수 있어요.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func sourceDetail(_ source: AdoptionSource) -> String {
+        let ages = "\(LifeStage.ageDescription(source.ageRange.lowerBound))~\(LifeStage.ageDescription(source.ageRange.upperBound))"
+        return "\(source.description)\n후보 \(source.candidateCount)마리 · \(ages)"
     }
 
     private var optionalHint: some View {

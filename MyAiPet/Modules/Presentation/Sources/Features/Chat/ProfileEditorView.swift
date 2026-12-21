@@ -12,30 +12,29 @@ struct ProfileEditorView: View {
                     Text(saveError)
                         .foregroundStyle(.red)
                 }
-                Section("프로필") {
-                    PersonaNameField(name: $store.draft.name)
-                    Picker("견종", selection: $store.draft.breedCode) {
-                        Text("모름").tag(String?.none)
-                        ForEach(store.catalog.breeds) { breed in
-                            Text(breed.label).tag(Optional(breed.code))
+                Section {
+                    HStack(spacing: 16) {
+                        if let breed = store.draft.breedCode {
+                            PetImage(breedCode: breed, stage: store.draft.stage)
+                                .frame(width: 72, height: 72)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(store.catalog.breed(code: store.draft.breedCode)?.label ?? "견종 모름")
+                                .font(.headline)
+                            Text("\(store.draft.ageDescription) · \(store.draft.stage.label)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    PersonaAgeFields(persona: $store.draft)
+                    PersonaNameField(name: $store.draft.name)
+                } header: {
+                    Text("프로필")
+                } footer: {
+                    Text("견종과 나이는 입양할 때 정해져요. 나이는 이틀마다 3개월씩 자라요.")
                 }
-                Section("성격") {
-                    TemperamentCard(
-                        temperament: store.defaultTemperament,
-                        title: "나이에 맞게 (\(store.defaultTemperament.label))",
-                        isSelected: store.draft.temperamentCode == nil
-                    ) { store.send(.temperamentSelected(nil)) }
-                    ForEach(store.catalog.temperaments) { temperament in
-                        TemperamentCard(
-                            temperament: temperament,
-                            isSelected: store.draft.temperamentCode == temperament.code
-                        ) { store.send(.temperamentSelected(temperament.code)) }
-                    }
+                Section("성격 · \(store.temperament.label)") {
+                    TemperamentStatsView(temperament: store.temperament)
                 }
-                .listRowSeparator(.hidden)
                 Section("좋아하는 것") {
                     ChoiceChips(selection: $store.draft.favorites)
                 }

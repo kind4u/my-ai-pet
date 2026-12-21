@@ -8,11 +8,7 @@ struct MyAiPetApp: App {
 
     init() {
         prepareDependencies {
-            #if DEBUG
-            $0.personaRepository = DebugPersonaRepository(base: AppDependencies.personaRepository)
-            #else
             $0.personaRepository = AppDependencies.personaRepository
-            #endif
             $0.moodRepository = AppDependencies.moodRepository
             $0.chatRepository = AppDependencies.chatRepository
             $0.chatActivityStore = AppDependencies.chatActivityStore

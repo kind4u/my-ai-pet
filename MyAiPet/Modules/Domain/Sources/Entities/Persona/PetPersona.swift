@@ -2,16 +2,17 @@ import Foundation
 
 public struct PetPersona: Equatable, Sendable {
     public static let nameLimit = 10
-    public static let maxYears = 20
     public static let `default` = PetPersona(name: "초코", ageMonths: 24)
 
     public var name: String
-    /// 생일을 모를 때만 쓰는 나이예요.
+    /// 서버가 입양 시각으로 계산한 지금 나이예요.
     public var ageMonths: Int
-    public var birthday: Date?
+    /// 다음에 자라는 시각이에요. 다 자랐으면 nil이에요.
+    public var nextGrowthAt: Date?
     /// `PersonaCatalog`의 성격 코드예요. nil이면 나이에 맞는 기본 성격을 써요.
     public var temperamentCode: String?
     public var breedCode: String?
+    public var adoptionSourceCode: String?
     public var address: Address?
     public var favorites: Set<Favorite> = []
     public var fears: Set<Fear> = []
@@ -21,33 +22,14 @@ public struct PetPersona: Equatable, Sendable {
         self.ageMonths = ageMonths
     }
 
-    public static var birthdayRange: ClosedRange<Date> {
-        Calendar.current.date(byAdding: .year, value: -maxYears, to: .now)!...Date.now
-    }
-
-    /// 생일이 있으면 오늘 기준으로 계산해서, 시간이 지나면 성장 단계도 바뀌어요.
-    public var currentAgeMonths: Int {
-        guard let birthday else { return ageMonths }
-        let months = Calendar.current.dateComponents([.month], from: birthday, to: .now).month ?? 0
-        return min(max(months, 0), Self.maxYears * 12)
-    }
-
-    public var stage: LifeStage { LifeStage(ageMonths: currentAgeMonths) }
+    public var stage: LifeStage { LifeStage(ageMonths: ageMonths) }
 
     public var safeName: String {
         let cleaned = name.filter { !$0.isNewline }.trimmingCharacters(in: .whitespaces)
         return cleaned.isEmpty ? Self.default.name : String(cleaned.prefix(Self.nameLimit))
     }
 
-    public var ageDescription: String {
-        let years = currentAgeMonths / 12
-        let months = currentAgeMonths % 12
-        switch (years, months) {
-        case (0, _): return "\(months)개월"
-        case (_, 0): return "\(years)살"
-        default: return "\(years)살 \(months)개월"
-        }
-    }
+    public var ageDescription: String { LifeStage.ageDescription(ageMonths) }
 }
 
 /// 나이는 몸과 경험만 정해요. 태도와 말투는 Temperament가 맡아요.
@@ -60,6 +42,16 @@ public enum LifeStage: String, CaseIterable, Sendable {
         case ..<36: self = .young
         case ..<96: self = .adult
         default: self = .senior
+        }
+    }
+
+    public static func ageDescription(_ ageMonths: Int) -> String {
+        let years = ageMonths / 12
+        let months = ageMonths % 12
+        switch (years, months) {
+        case (0, _): return "\(months)개월"
+        case (_, 0): return "\(years)살"
+        default: return "\(years)살 \(months)개월"
         }
     }
 

@@ -5,20 +5,60 @@ import Synchronization
 /// 네트워크 없이 메모리의 값으로 응답하는 adapter. `previewValue` 의 기본값이자 테스트 스텁의 기반이다.
 public final class InMemoryPersonaRepository: PersonaRepository {
     private let stored: Mutex<PetPersona?>
+    private let candidates: Mutex<[AdoptionCandidate]>
     private let catalog: PersonaCatalog
 
-    public init(persona: PetPersona? = .default, catalog: PersonaCatalog = .sample) {
+    public init(persona: PetPersona? = .default, catalog: PersonaCatalog = .sample, candidates: [AdoptionCandidate] = []) {
         stored = Mutex(persona)
+        self.candidates = Mutex(candidates)
         self.catalog = catalog
     }
 
     public func load() async throws -> PersonaSnapshot {
-        PersonaSnapshot(persona: stored.withLock { $0 }, catalog: catalog)
+        let persona = stored.withLock { $0 }
+        return PersonaSnapshot(persona: persona, catalog: catalog, candidates: persona == nil ? candidates.withLock { $0 } : [])
     }
 
     public func save(_ persona: PetPersona) async throws -> PetPersona {
         stored.withLock { $0 = persona }
         return persona
+    }
+
+    public func drawCandidates(source: String) async throws -> [AdoptionCandidate] {
+        let catalog = catalog
+        return candidates.withLock { stored in
+            if stored.isEmpty, let source = catalog.adoptionSource(code: source) {
+                stored = catalog.breeds.prefix(source.candidateCount).enumerated().map { index, breed in
+                    AdoptionCandidate(
+                        slot: index + 1,
+                        sourceCode: source.code,
+                        breedCode: breed.code,
+                        temperamentCode: nil,
+                        ageMonths: source.ageRange.lowerBound
+                    )
+                }
+            }
+            return stored
+        }
+    }
+
+    public func adopt(slot: Int, profile: PetPersona) async throws -> PetPersona {
+        guard let candidate = candidates.withLock({ $0.first { $0.slot == slot } }) else {
+            throw AdoptionError.noCandidate
+        }
+        var persona = profile
+        persona.ageMonths = candidate.ageMonths
+        persona.breedCode = candidate.breedCode
+        persona.temperamentCode = candidate.temperamentCode
+        persona.adoptionSourceCode = candidate.sourceCode
+        candidates.withLock { $0 = [] }
+        stored.withLock { $0 = persona }
+        return persona
+    }
+
+    public func resetForTesting() async throws {
+        candidates.withLock { $0 = [] }
+        stored.withLock { $0 = nil }
     }
 }
 
@@ -164,9 +204,19 @@ extension PersonaCatalog {
             ),
         ],
         breeds: [
-            Breed(code: "maltese", label: "말티즈", size: .small, defaultTemperamentCode: "lively"),
-            Breed(code: "shiba", label: "시바견", size: .medium, defaultTemperamentCode: "aloof"),
-            Breed(code: "mixed", label: "믹스견", size: nil, defaultTemperamentCode: nil),
+            Breed(code: "maltese", label: "말티즈", size: .small, isSpecial: false),
+            Breed(code: "poodle", label: "푸들", size: .small, isSpecial: false),
+            Breed(code: "shiba", label: "시바이누", size: .medium, isSpecial: true),
+        ],
+        adoptionSources: [
+            AdoptionSource(
+                code: "petShop", label: "펫샵", description: "고를 수 있는 아이가 가장 많아요.",
+                candidateCount: 3, ageRange: 3...6, rehomable: true
+            ),
+            AdoptionSource(
+                code: "shelter", label: "유기견 보호소", description: "나이대가 가장 다양해요. 대신 파양할 수 없어요.",
+                candidateCount: 2, ageRange: 6...60, rehomable: false
+            ),
         ],
         stageDefaults: [.puppy: "lively", .young: "lively", .adult: "calm", .senior: "calm"]
     )!

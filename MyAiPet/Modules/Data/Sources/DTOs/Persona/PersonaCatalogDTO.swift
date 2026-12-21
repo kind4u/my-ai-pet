@@ -5,11 +5,12 @@ enum PersonaCatalogDTO {
     static func toDomain(_ json: JSONValue) -> PersonaCatalog? {
         let temperaments = (json["temperaments"]?.arrayValue ?? []).compactMap(temperament)
         let breeds = (json["breeds"]?.arrayValue ?? []).compactMap(breed)
+        let sources = (json["adoptionSources"]?.arrayValue ?? []).compactMap(adoptionSource)
         var stageDefaults: [LifeStage: String] = [:]
         for stage in LifeStage.allCases {
             stageDefaults[stage] = json["stageDefaults"]?[stage.rawValue]?.stringValue
         }
-        return PersonaCatalog(temperaments: temperaments, breeds: breeds, stageDefaults: stageDefaults)
+        return PersonaCatalog(temperaments: temperaments, breeds: breeds, adoptionSources: sources, stageDefaults: stageDefaults)
     }
 
     private static func temperament(_ json: JSONValue) -> Temperament? {
@@ -35,12 +36,28 @@ enum PersonaCatalogDTO {
     }
 
     private static func breed(_ json: JSONValue) -> Breed? {
-        guard let code = json["code"]?.stringValue, let label = json["label"]?.stringValue else { return nil }
-        return Breed(
+        guard let code = json["code"]?.stringValue,
+              let label = json["label"]?.stringValue,
+              let size = json["size"]?.stringValue.flatMap(Breed.Size.init(rawValue:))
+        else { return nil }
+        return Breed(code: code, label: label, size: size, isSpecial: json["isSpecial"]?.boolValue ?? false)
+    }
+
+    private static func adoptionSource(_ json: JSONValue) -> AdoptionSource? {
+        guard let code = json["code"]?.stringValue,
+              let label = json["label"]?.stringValue,
+              let count = json["candidateCount"]?.intValue,
+              let minAge = json["minAgeMonths"]?.intValue,
+              let maxAge = json["maxAgeMonths"]?.intValue,
+              minAge <= maxAge
+        else { return nil }
+        return AdoptionSource(
             code: code,
             label: label,
-            size: json["size"]?.stringValue.flatMap(Breed.Size.init(rawValue:)),
-            defaultTemperamentCode: json["defaultTemperament"]?.stringValue
+            description: json["description"]?.stringValue ?? "",
+            candidateCount: count,
+            ageRange: minAge...maxAge,
+            rehomable: json["rehomable"]?.boolValue ?? true
         )
     }
 }

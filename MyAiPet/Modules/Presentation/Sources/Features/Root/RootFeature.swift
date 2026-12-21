@@ -63,7 +63,7 @@ public struct RootFeature: Sendable {
                 if let persona = snapshot.persona {
                     state = .chat(ChatFeature.State(persona: persona, catalog: snapshot.catalog))
                 } else {
-                    state = .onboarding(PersonaOnboardingFeature.State(catalog: snapshot.catalog))
+                    state = .onboarding(PersonaOnboardingFeature.State(catalog: snapshot.catalog, candidates: snapshot.candidates))
                 }
                 return .none
 

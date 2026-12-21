@@ -15,7 +15,7 @@ public struct ProfileEditorFeature: Sendable {
             self.catalog = catalog
         }
 
-        var defaultTemperament: Temperament { catalog.defaultTemperament(for: draft.stage) }
+        var temperament: Temperament { catalog.temperament(for: draft) }
 
         var trimmedName: String {
             draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -24,7 +24,6 @@ public struct ProfileEditorFeature: Sendable {
 
     public enum Action: BindableAction {
         case binding(BindingAction<State>)
-        case temperamentSelected(String?)
         case cancelTapped
         case doneTapped
         case saveResponse(Result<PetPersona, any Error>)
@@ -43,10 +42,6 @@ public struct ProfileEditorFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .binding:
-                return .none
-
-            case .temperamentSelected(let code):
-                state.draft.temperamentCode = code
                 return .none
 
             case .cancelTapped:

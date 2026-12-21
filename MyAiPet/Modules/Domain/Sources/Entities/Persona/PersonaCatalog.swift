@@ -1,15 +1,26 @@
-/// 성격·견종 목록이에요. 원본은 서버 DB이고, 앱은 persona 함수로 받아서 씁니다.
+/// 성격·견종·입양 장소 목록이에요. 원본은 서버 DB이고, 앱은 persona 함수로 받아서 씁니다.
 public struct PersonaCatalog: Equatable, Sendable {
     public let temperaments: [Temperament]
     public let breeds: [Breed]
+    public let adoptionSources: [AdoptionSource]
     public let stageDefaults: [LifeStage: String]
 
     /// 성격이 하나도 없으면 고정 대사를 보여 줄 수 없어서 nil이에요.
-    public init?(temperaments: [Temperament], breeds: [Breed], stageDefaults: [LifeStage: String]) {
+    public init?(
+        temperaments: [Temperament],
+        breeds: [Breed],
+        adoptionSources: [AdoptionSource],
+        stageDefaults: [LifeStage: String]
+    ) {
         guard !temperaments.isEmpty else { return nil }
         self.temperaments = temperaments
         self.breeds = breeds
+        self.adoptionSources = adoptionSources
         self.stageDefaults = stageDefaults
+    }
+
+    public func adoptionSource(code: String?) -> AdoptionSource? {
+        adoptionSources.first { $0.code == code }
     }
 
     public func temperament(code: String?) -> Temperament? {
@@ -27,6 +38,10 @@ public struct PersonaCatalog: Equatable, Sendable {
     /// 고른 성격이 목록에서 빠졌으면 나이별 기본 성격으로 대신해요.
     public func temperament(for persona: PetPersona) -> Temperament {
         temperament(code: persona.temperamentCode) ?? defaultTemperament(for: persona.stage)
+    }
+
+    public func temperament(for candidate: AdoptionCandidate) -> Temperament {
+        temperament(code: candidate.temperamentCode) ?? defaultTemperament(for: candidate.stage)
     }
 }
 
@@ -94,17 +109,59 @@ public struct Breed: Equatable, Identifiable, Sendable {
 
     public let code: String
     public let label: String
-    public let size: Size?
-    /// 견종을 고르면 먼저 골라 두는 성격 코드예요.
-    public let defaultTemperamentCode: String?
+    public let size: Size
+    /// 입양 후보에 드물게 나오는 견종이에요.
+    public let isSpecial: Bool
 
     public var id: String { code }
 
-    public init(code: String, label: String, size: Size?, defaultTemperamentCode: String?) {
+    public init(code: String, label: String, size: Size, isSpecial: Bool) {
         self.code = code
         self.label = label
         self.size = size
-        self.defaultTemperamentCode = defaultTemperamentCode
+        self.isSpecial = isSpecial
+    }
+}
+
+public struct AdoptionSource: Equatable, Identifiable, Sendable {
+    public let code: String
+    public let label: String
+    public let description: String
+    public let candidateCount: Int
+    public let ageRange: ClosedRange<Int>
+    /// false면 입양한 뒤 파양할 수 없어요.
+    public let rehomable: Bool
+
+    public var id: String { code }
+
+    public init(code: String, label: String, description: String, candidateCount: Int, ageRange: ClosedRange<Int>, rehomable: Bool) {
+        self.code = code
+        self.label = label
+        self.description = description
+        self.candidateCount = candidateCount
+        self.ageRange = ageRange
+        self.rehomable = rehomable
+    }
+}
+
+/// 서버가 뽑아 둔 입양 후보예요. 다시 뽑을 수 없어요.
+public struct AdoptionCandidate: Equatable, Identifiable, Sendable {
+    public let slot: Int
+    public let sourceCode: String
+    public let breedCode: String
+    public let temperamentCode: String?
+    public let ageMonths: Int
+
+    public var id: Int { slot }
+    public var stage: LifeStage { LifeStage(ageMonths: ageMonths) }
+    public var ageDescription: String { LifeStage.ageDescription(ageMonths) }
+
+    public init(slot: Int, sourceCode: String, breedCode: String, temperamentCode: String?, ageMonths: Int) {
+        self.slot = slot
+        self.sourceCode = sourceCode
+        self.breedCode = breedCode
+        self.temperamentCode = temperamentCode
+        self.ageMonths = ageMonths
     }
 }
 
@@ -112,9 +169,12 @@ public struct Breed: Equatable, Identifiable, Sendable {
 public struct PersonaSnapshot: Equatable, Sendable {
     public var persona: PetPersona?
     public var catalog: PersonaCatalog
+    /// 펫이 없을 때 이미 뽑아 둔 입양 후보예요. 있으면 장소 선택을 건너뛰어요.
+    public var candidates: [AdoptionCandidate]
 
-    public init(persona: PetPersona?, catalog: PersonaCatalog) {
+    public init(persona: PetPersona?, catalog: PersonaCatalog, candidates: [AdoptionCandidate] = []) {
         self.persona = persona
         self.catalog = catalog
+        self.candidates = candidates
     }
 }

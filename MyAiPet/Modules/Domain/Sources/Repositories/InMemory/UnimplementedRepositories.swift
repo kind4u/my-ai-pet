@@ -12,6 +12,18 @@ public struct UnimplementedPersonaRepository: PersonaRepository {
     public func save(_ persona: PetPersona) async throws -> PetPersona {
         throw unimplementedFailure("PersonaRepository.save")
     }
+
+    public func drawCandidates(source: String) async throws -> [AdoptionCandidate] {
+        throw unimplementedFailure("PersonaRepository.drawCandidates")
+    }
+
+    public func adopt(slot: Int, profile: PetPersona) async throws -> PetPersona {
+        throw unimplementedFailure("PersonaRepository.adopt")
+    }
+
+    public func resetForTesting() async throws {
+        throw unimplementedFailure("PersonaRepository.resetForTesting")
+    }
 }
 
 public struct UnimplementedMoodRepository: MoodRepository {

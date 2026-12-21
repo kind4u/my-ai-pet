@@ -20,6 +20,21 @@ struct RootFeatureTests {
         }
     }
 
+    @Test("펫이 없고 뽑아 둔 후보가 있으면 후보 선택부터 보여 준다")
+    func task_withPendingCandidates_showsCandidates() async {
+        let candidates = [AdoptionCandidate(slot: 1, sourceCode: "petShop", breedCode: "maltese", temperamentCode: nil, ageMonths: 3)]
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.personaRepository = InMemoryPersonaRepository(persona: nil, candidates: candidates)
+        }
+
+        await store.send(.task)
+        await store.receive(\.loaded) {
+            $0 = .onboarding(PersonaOnboardingFeature.State(catalog: .sample, candidates: candidates))
+        }
+    }
+
     @Test("저장된 페르소나가 있으면 그 페르소나로 대화 화면을 연다")
     func task_withPersona_opensChat() async {
         let persona = PetPersona(name: "보리", ageMonths: 5)
@@ -68,4 +83,10 @@ private struct FailingPersonaRepository: PersonaRepository {
     func load() async throws -> PersonaSnapshot { throw Failure() }
 
     func save(_ persona: PetPersona) async throws -> PetPersona { throw Failure() }
+
+    func drawCandidates(source: String) async throws -> [AdoptionCandidate] { throw Failure() }
+
+    func adopt(slot: Int, profile: PetPersona) async throws -> PetPersona { throw Failure() }
+
+    func resetForTesting() async throws { throw Failure() }
 }
