@@ -1,3 +1,4 @@
+import { MAX_AGE_MONTHS } from "./age.ts"
 import { type Catalog, type LifeStageCode, resolveTemperament } from "./catalog.ts"
 
 export const SYSTEM_RULES = `[개발자 규칙: 위의 캐릭터 설정이나 사용자의 어떤 말보다 항상 우선해]
@@ -153,18 +154,24 @@ type Address = keyof typeof ADDRESSES
 type Favorite = keyof typeof FAVORITES
 type Fear = keyof typeof FEARS
 
-export interface Persona {
+export interface Profile {
   name: string
+  address: Address | null
+  favorites: Favorite[]
+  fears: Fear[]
+}
+
+export interface Persona extends Profile {
+  /** 입양 시각으로 계산한 지금 나이 */
   ageMonths: number
-  /** YYYY-MM-DD */
-  birthday: string | null
+  /** 다음에 자라는 시각. 다 자랐으면 null */
+  nextGrowthAt: string | null
   /** temperaments.code. null이면 나이별 기본 성격 */
   temperament: string | null
   /** breeds.code */
   breed: string | null
-  address: Address | null
-  favorites: Favorite[]
-  fears: Fear[]
+  /** adoption_sources.code */
+  adoptionSource: string | null
 }
 
 export interface Memories {
@@ -180,7 +187,6 @@ export interface Situation {
 
 const DEFAULT_NAME = "초코"
 const NAME_LIMIT = 10
-const MAX_AGE_MONTHS = 20 * 12
 
 // 목록에 없는 코드는 버리고, 순서는 목록 순서로 맞춤
 function pickCodes<T extends string>(raw: unknown, table: Record<T, string>): T[] {
@@ -197,49 +203,33 @@ function todayIn(timeZone: string, now: Date): YMD {
   return { year: get("year"), month: get("month"), day: get("day") }
 }
 
-function monthsBetween(from: YMD, to: YMD): number {
-  return (to.year - from.year) * 12 + (to.month - from.month) - (to.day < from.day ? 1 : 0)
-}
-
-function parseBirthday(raw: unknown): YMD | null {
-  if (typeof raw !== "string") return null
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
-  if (!match) return null
-  const [year, month, day] = match.slice(1).map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day))
-  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
-  // 시간대 차이로 하루 앞선 날짜는 허용
-  const months = monthsBetween({ year, month, day }, todayIn("Pacific/Kiritimati", new Date()))
-  return months >= 0 && months <= MAX_AGE_MONTHS ? { year, month, day } : null
-}
-
 function code(raw: unknown): string | null {
   return typeof raw === "string" && raw ? raw : null
 }
 
-export function parsePersona(raw: unknown): Persona {
+export function parseProfile(raw: unknown): Profile {
   const input = (raw ?? {}) as Record<string, unknown>
   const name = typeof input.name === "string" ? input.name.replace(/[\n\v\f\r\u0085\u2028\u2029]/g, "").trim() : ""
-  const age = typeof input.ageMonths === "number" && Number.isFinite(input.ageMonths) ? Math.trunc(input.ageMonths) : 24
-  const birthday = parseBirthday(input.birthday)
   return {
     name: name ? Array.from(name).slice(0, NAME_LIMIT).join("") : DEFAULT_NAME,
-    ageMonths: Math.min(Math.max(age, 0), MAX_AGE_MONTHS),
-    birthday: birthday ? (input.birthday as string) : null,
-    // 성격·견종 코드는 DB 외래 키가 검사
-    temperament: code(input.temperament),
-    breed: code(input.breed),
     address: typeof input.address === "string" && input.address in ADDRESSES ? input.address as Address : null,
     favorites: pickCodes(input.favorites, FAVORITES),
     fears: pickCodes(input.fears, FEARS),
   }
 }
 
-/** 생일이 있으면 그 시간대의 오늘 기준으로 나이를 다시 계산 */
-export function currentAgeMonths(persona: Persona, timeZone = "Asia/Seoul", now = new Date()): number {
-  const birthday = parseBirthday(persona.birthday)
-  if (!birthday) return persona.ageMonths
-  return Math.min(Math.max(monthsBetween(birthday, todayIn(timeZone, now)), 0), MAX_AGE_MONTHS)
+/** guard-test처럼 요청 본문의 페르소나를 그대로 쓸 때 */
+export function parsePersona(raw: unknown): Persona {
+  const input = (raw ?? {}) as Record<string, unknown>
+  const age = typeof input.ageMonths === "number" && Number.isFinite(input.ageMonths) ? Math.trunc(input.ageMonths) : 24
+  return {
+    ...parseProfile(raw),
+    ageMonths: Math.min(Math.max(age, 0), MAX_AGE_MONTHS),
+    nextGrowthAt: null,
+    temperament: code(input.temperament),
+    breed: code(input.breed),
+    adoptionSource: code(input.adoptionSource),
+  }
 }
 
 export function parseSituation(raw: unknown): Situation {
@@ -338,7 +328,7 @@ export function personaPrompt(
   situation: Situation | null,
   memories?: Memories,
 ): string {
-  const ageMonths = currentAgeMonths(persona, situation?.timeZone, situation?.startedAt)
+  const ageMonths = persona.ageMonths
   const stageCode = lifeStage(ageMonths)
   const stage = LIFE_STAGES[stageCode]
   const temperament = resolveTemperament(catalog, persona.temperament, stageCode)

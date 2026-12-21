@@ -19,23 +19,38 @@ export interface Breed {
   code: string
   label: string
   size: "small" | "medium" | "large"
+  isSpecial: boolean
+}
+
+export interface AdoptionSource {
+  code: string
+  label: string
+  description: string
+  candidateCount: number
+  minAgeMonths: number
+  maxAgeMonths: number
+  rehomable: boolean
 }
 
 export interface Catalog {
   temperaments: Temperament[]
   breeds: Breed[]
+  adoptionSources: AdoptionSource[]
   stageDefaults: Record<LifeStageCode, string>
 }
 
 export async function loadCatalog(db: Db): Promise<Catalog> {
-  const [temperaments, breeds, stages] = await Promise.all([
+  const [temperaments, breeds, sources, stages] = await Promise.all([
     db.from("temperaments")
       .select("code, label, energy, affection, courage, attitude, speech, off_topic_reply, cooldown_reply")
       .order("sort_order"),
-    db.from("breeds").select("code, label, size").order("label"),
+    db.from("breeds").select("code, label, size, is_special").order("label"),
+    db.from("adoption_sources")
+      .select("code, label, description, candidate_count, min_age_months, max_age_months, rehomable")
+      .order("sort_order"),
     db.from("life_stages").select("code, default_temperament"),
   ])
-  for (const { error } of [temperaments, breeds, stages]) {
+  for (const { error } of [temperaments, breeds, sources, stages]) {
     if (error) throw error
   }
   if (!temperaments.data.length) throw new Error("empty_temperaments")
@@ -58,6 +73,17 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
       code: row.code,
       label: row.label,
       size: row.size,
+      isSpecial: row.is_special,
+    })),
+    // deno-lint-ignore no-explicit-any
+    adoptionSources: sources.data.map((row: any) => ({
+      code: row.code,
+      label: row.label,
+      description: row.description,
+      candidateCount: row.candidate_count,
+      minAgeMonths: row.min_age_months,
+      maxAgeMonths: row.max_age_months,
+      rehomable: row.rehomable,
     })),
     stageDefaults: Object.fromEntries(
       // deno-lint-ignore no-explicit-any
