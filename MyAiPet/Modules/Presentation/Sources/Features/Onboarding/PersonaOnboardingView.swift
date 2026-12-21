@@ -75,10 +75,11 @@ struct PersonaOnboardingView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                ForEach(store.catalog.adoptionSources) { source in
+                ForEach(Array(store.catalog.adoptionSources.enumerated()), id: \.element.id) { index, source in
                     SourceCard(source: source, isSelected: store.sourceCode == source.code) {
                         store.send(.sourceSelected(source.code))
                     }
+                    .fadeUp(order: index)
                 }
             }
 
@@ -88,12 +89,13 @@ struct PersonaOnboardingView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            ForEach(store.candidates) { candidate in
+            ForEach(Array(store.candidates.enumerated()), id: \.element.id) { index, candidate in
                 CandidateCard(
                     candidate: candidate,
                     catalog: store.catalog,
                     isSelected: store.selectedSlot == candidate.slot
                 ) { store.send(.candidateSelected(candidate.slot)) }
+                .fadeUp(order: index)
             }
 
         case .name:
