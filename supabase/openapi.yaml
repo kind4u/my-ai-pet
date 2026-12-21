@@ -21,6 +21,8 @@ tags:
     description: 펫과 대화. 저장된 페르소나로 답하고, 주제를 벗어난 입력은 막습니다.
   - name: 페르소나
     description: 사용자별 펫 페르소나. chat 함수는 요청 본문이 아니라 여기 저장된 값으로 답합니다.
+  - name: 입양
+    description: 입양 장소에서 서버가 뽑은 후보 중 하나를 골라 펫을 만듭니다. 다시 뽑기는 없습니다.
   - name: 기분
     description: 펫 기분(0~100). 서버가 기준값을 갖고, 대화와 접속에 따라 바뀝니다.
   - name: 기억
@@ -149,49 +151,79 @@ paths:
       operationId: getPersona
       responses:
         "200":
-          description: 저장된 페르소나. 아직 없으면 `persona`가 `null`이고, 앱은 이때 온보딩을 보여 줍니다.
+          description: |
+            저장된 페르소나와 목록. 아직 펫이 없으면 `persona`가 `null`이고, 앱은 이때 입양 온보딩을 보여 줍니다.
+            `catalog`는 펫이 없어도 항상 옵니다. 성격·견종·입양 장소·고정 대사의 원본은 DB이고, 앱은 하드코딩하지 않고 이 값을 씁니다.
+            펫이 없는데 이미 뽑아 둔 입양 후보가 있으면 `candidates`에 담겨 옵니다. 앱은 장소 선택을 건너뛰고 이 후보부터 보여 줍니다.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PersonaResponse"
+                $ref: "#/components/schemas/PersonaWithCatalogResponse"
               examples:
                 saved:
                   value:
                     persona:
                       name: 초코
-                      ageMonths: 26
-                      birthday: "2024-10-03"
-                      temperament: null
+                      ageMonths: 27
+                      nextGrowthAt: "2026-12-20T12:00:00.000Z"
+                      temperament: aloof
+                      breed: shiba
+                      adoptionSource: kennel
                       address: olderSisterF
                       favorites: [walk, treats]
                       fears: [thunder]
-                empty:
-                  value: { persona: null }
+                    catalog: &catalog
+                      temperaments:
+                        - code: lively
+                          label: 활발함
+                          energy: 5
+                          affection: 4
+                          courage: 4
+                          attitude: 늘 신나 있고 호기심이 많아. …
+                          speech: 느낌표를 자주 쓰고 신난 티를 숨기지 못해.
+                          offTopicReply: 멍? 그게 뭐야?! 몰라 몰라, 우리 놀자!
+                          cooldownReply: 헥헥, 너무 신나게 놀았더니 졸려… 조금만 자고 올게!
+                      breeds:
+                        - { code: maltese, label: 말티즈, size: small, isSpecial: false }
+                        - { code: shiba, label: 시바이누, size: medium, isSpecial: true }
+                      adoptionSources:
+                        - code: kennel
+                          label: 전문 켄넬
+                          description: 특별한 견종을 만날 확률이 가장 높아요. …
+                          candidateCount: 2
+                          minAgeMonths: 12
+                          maxAgeMonths: 24
+                          rehomable: true
+                      stageDefaults: { puppy: lively, young: lively, adult: sweet, senior: calm }
+                    candidates: []
+                pending:
+                  summary: 펫은 없고 후보를 뽑아 둔 상태
+                  value:
+                    persona: null
+                    catalog: *catalog
+                    candidates:
+                      - { slot: 1, source: kennel, breed: shiba, temperament: aloof, ageMonths: 12 }
+                      - { slot: 2, source: kennel, breed: maltese, temperament: sweet, ageMonths: 18 }
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/Internal"
     put:
       tags: [페르소나]
-      summary: 내 페르소나 저장·수정
+      summary: 내 펫 프로필 수정
       description: |
-        처음 저장(온보딩)과 수정(설정 화면)에 함께 씁니다. 없으면 만들고, 있으면 통째로 덮어씁니다.
-        일부만 바꾸는 API는 없으므로, 수정할 때는 `GET`으로 받은 값에서 바꾼 뒤 전체를 보내세요. 보내지 않은 필드는 기본값으로 저장됩니다.
-
-        서버가 검증한 뒤 저장하고, 실제로 저장된 값을 돌려줍니다.
-        목록에 없는 코드는 버리고, 범위를 벗어난 값은 기본값으로 바꿉니다.
+        이름·호칭·좋아하는 것·무서워하는 것만 바꿉니다. 견종·성격·나이는 입양으로만 정해지고, 본문에 있어도 무시합니다.
+        펫이 없으면 404(`no_persona`)입니다. 펫은 `POST /adoption/adopt`로만 만들어집니다.
+        목록에 없는 코드(`address`·`favorites`·`fears`)는 버립니다.
       operationId: putPersona
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Persona"
+              $ref: "#/components/schemas/Profile"
             example:
               name: 초코
-              ageMonths: 26
-              birthday: "2024-10-03"
-              temperament: lively
               address: olderSisterF
               favorites: [walk, treats]
               fears: [thunder]
@@ -210,6 +242,103 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 아직 펫이 없음(`no_persona`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /adoption/candidates:
+    post:
+      tags: [입양]
+      summary: 입양 후보 뽑기
+      description: |
+        고른 장소에서 후보를 뽑아 서버에 저장하고 돌려줍니다. 자리마다 장소의 특별 견종 확률로 희귀 견종이 나올 수 있고, 한 세트 안에서 견종은 겹치지 않습니다.
+        다시 뽑기는 없습니다. 이미 세트가 있으면 요청한 장소와 상관없이 그 세트를 그대로 돌려주므로, 앱은 응답의 `source`를 보여 줘야 합니다.
+      operationId: drawAdoptionCandidates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source]
+              properties:
+                source: { type: string, description: "`catalog.adoptionSources`의 `code`" }
+            example: { source: petShop }
+      responses:
+        "200":
+          description: 뽑은(또는 이미 뽑아 둔) 후보
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidates]
+                properties:
+                  candidates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdoptionCandidate"
+        "400":
+          description: 본문이 JSON이 아니거나(`invalid_json`), `source`가 없거나(`invalid_request`), 목록에 없는 장소(`unknown_source`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /adoption/adopt:
+    post:
+      tags: [입양]
+      summary: 후보 입양
+      description: |
+        고른 후보의 견종·성격·나이로 펫을 만들고, 나머지 후보 세트는 지웁니다. 이름·호칭·좋아하는 것·무서워하는 것은 본문에서 받습니다.
+        나이는 이때부터 48시간마다 3개월씩 자라고 144개월(12년)에서 멈춥니다.
+      operationId: adoptCandidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Profile"
+                - type: object
+                  required: [slot, name]
+                  properties:
+                    slot: { type: integer, description: "후보의 `slot`" }
+            example:
+              slot: 1
+              name: 초코
+              address: olderSisterF
+              favorites: [walk]
+              fears: []
+      responses:
+        "200":
+          description: 만들어진 펫
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonaResponse"
+        "400":
+          description: 본문이 JSON이 아니거나(`invalid_json`), `slot`·`name`이 없음(`invalid_request`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: 이미 펫이 있거나(`already_adopted`), 그 자리에 후보가 없음(`no_candidate`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/Internal"
 
@@ -428,7 +557,7 @@ paths:
       tags: [개발용]
       summary: 기분 강제 설정
       description: |
-        테스트용으로 기분을 원하는 값으로 바꿉니다. 마지막 접속 시각도 지금으로 맞추고, 변동 기록(`mood_events`)은 남기지 않습니다.
+        테스트용으로 기분을 원하는 값으로 바꿉니다. 마지막 접속 시각도 지금으로 맞춥니다.
         서버 환경 변수 `GUARD_TEST_USER_IDS`에 등록된 사용자만 호출할 수 있습니다.
       operationId: setMoodForTesting
       requestBody:
@@ -555,6 +684,34 @@ paths:
         "500":
           $ref: "#/components/responses/Internal"
 
+  /dev-adoption:
+    post:
+      tags: [개발용]
+      summary: 입양 초기화
+      description: |
+        입양 온보딩을 다시 시험하려고 내 펫, 뽑아 둔 입양 후보, 기억, 대화를 지웁니다. 되돌릴 수 없습니다.
+        서버 환경 변수 `GUARD_TEST_USER_IDS`에 등록된 사용자만 호출할 수 있습니다.
+      operationId: resetAdoptionForTesting
+      responses:
+        "200":
+          description: 지움
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 개발자 계정이 아님(`forbidden`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/Internal"
+
 components:
   securitySchemes:
     apiKey:
@@ -588,30 +745,15 @@ components:
           type: string
           description: 오류 코드
 
-    Persona:
+    Profile:
       type: object
-      description: |
-        펫 성격. 값이 없거나 잘못되면 서버가 기본값으로 바꿔서 쓰고, 요청을 거부하지는 않습니다.
+      description: 사용자가 바꿀 수 있는 값. 없거나 잘못되면 서버가 기본값으로 바꿔서 씁니다.
       properties:
         name:
           type: string
           maxLength: 10
           default: 초코
           description: 줄바꿈은 지워지고, 10글자를 넘으면 잘립니다.
-        ageMonths:
-          type: integer
-          minimum: 0
-          maximum: 240
-          default: 24
-          description: 개월 수. 범위를 벗어나면 0~240으로 맞춰집니다. `birthday`가 있으면 서버가 오늘 기준으로 다시 계산합니다.
-        birthday:
-          type: [string, "null"]
-          format: date
-          description: 시간대 없는 날짜(YYYY-MM-DD). 미래이거나 20년보다 오래됐으면 버립니다.
-        temperament:
-          type: [string, "null"]
-          enum: [lively, calm, sweet, shy, aloof, null]
-          description: "`null`이면 나이에 맞는 기본 성격을 씁니다."
         address:
           type: [string, "null"]
           enum: [mom, dad, olderSisterF, olderBrotherF, olderSisterM, olderBrotherM, null]
@@ -629,6 +771,32 @@ components:
             enum: [thunder, vacuum, vet, bath, nailTrim, dryer, strangers, alone, fireworks, cars]
           description: 무서워하는 것
 
+    Persona:
+      description: 펫 페르소나. 견종·성격·나이는 입양으로 정해지고 프로필 수정으로는 바뀌지 않습니다.
+      allOf:
+        - $ref: "#/components/schemas/Profile"
+        - type: object
+          required: [name, ageMonths, nextGrowthAt, temperament, breed, adoptionSource]
+          properties:
+            ageMonths:
+              type: integer
+              minimum: 0
+              maximum: 144
+              description: 서버가 입양 시각부터 계산한 지금 나이. 48시간마다 3개월씩 늘고 144에서 멈춥니다(환생 대상).
+            nextGrowthAt:
+              type: [string, "null"]
+              format: date-time
+              description: 다음에 3개월 자라는 시각. 144개월이면 `null`. 이 시각이 지나면 앱은 다시 조회합니다.
+            temperament:
+              type: [string, "null"]
+              description: "`catalog.temperaments`의 `code`. `null`이면 `catalog.stageDefaults`의 나이별 기본 성격을 씁니다."
+            breed:
+              type: [string, "null"]
+              description: "`catalog.breeds`의 `code`"
+            adoptionSource:
+              type: [string, "null"]
+              description: "`catalog.adoptionSources`의 `code`. 입양 기능 이전에 만든 펫이면 `null`"
+
     PersonaResponse:
       type: object
       required: [persona]
@@ -637,6 +805,95 @@ components:
           oneOf:
             - $ref: "#/components/schemas/Persona"
             - type: "null"
+
+    PersonaWithCatalogResponse:
+      allOf:
+        - $ref: "#/components/schemas/PersonaResponse"
+        - type: object
+          required: [catalog, candidates]
+          properties:
+            catalog:
+              $ref: "#/components/schemas/PersonaCatalog"
+            candidates:
+              type: array
+              description: 펫이 없을 때 이미 뽑아 둔 입양 후보. 펫이 있거나 아직 뽑지 않았으면 빈 배열
+              items:
+                $ref: "#/components/schemas/AdoptionCandidate"
+
+    PersonaCatalog:
+      type: object
+      required: [temperaments, breeds, adoptionSources, stageDefaults]
+      properties:
+        temperaments:
+          type: array
+          minItems: 1
+          description: 화면에 보여 줄 순서대로
+          items:
+            $ref: "#/components/schemas/Temperament"
+        breeds:
+          type: array
+          description: 이름순
+          items:
+            $ref: "#/components/schemas/Breed"
+        adoptionSources:
+          type: array
+          description: 화면에 보여 줄 순서대로
+          items:
+            $ref: "#/components/schemas/AdoptionSource"
+        stageDefaults:
+          type: object
+          description: 성격을 고르지 않았을 때 나이 단계별로 쓰는 성격 코드
+          required: [puppy, young, adult, senior]
+          properties:
+            puppy: { type: string }
+            young: { type: string }
+            adult: { type: string }
+            senior: { type: string }
+
+    Temperament:
+      type: object
+      required: [code, label, energy, affection, courage, attitude, speech, offTopicReply, cooldownReply]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        energy: { type: integer, minimum: 1, maximum: 5, description: 활발함 수치 }
+        affection: { type: integer, minimum: 1, maximum: 5, description: 애교 수치 }
+        courage: { type: integer, minimum: 1, maximum: 5, description: 용기 수치 }
+        attitude: { type: string, description: 성격 설명. 프롬프트에도 그대로 들어갑니다. }
+        speech: { type: string, description: 말투. 프롬프트에만 씁니다. }
+        offTopicReply: { type: string, description: "`offTopicFallback`·`leakFallback`일 때 앱이 보여 주는 문구" }
+        cooldownReply: { type: string, description: "`cooldown`일 때 앱이 보여 주는 문구" }
+
+    Breed:
+      type: object
+      required: [code, label, size, isSpecial]
+      properties:
+        code: { type: string, description: "앱 이미지 이름의 앞부분(`{code}_{단계}_{자세}`)으로도 씁니다." }
+        label: { type: string }
+        size: { type: string, enum: [small, medium, large] }
+        isSpecial: { type: boolean, description: 입양 후보에 드물게 나오는 희귀 견종 }
+
+    AdoptionSource:
+      type: object
+      required: [code, label, description, candidateCount, minAgeMonths, maxAgeMonths, rehomable]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        description: { type: string, description: 장소 선택 화면에 보여 주는 장단점 }
+        candidateCount: { type: integer, description: 한 번에 뽑는 후보 수 }
+        minAgeMonths: { type: integer, description: 후보 나이 최소(3개월 단위) }
+        maxAgeMonths: { type: integer, description: 후보 나이 최대(3개월 단위) }
+        rehomable: { type: boolean, description: "`false`면 입양한 뒤 파양할 수 없습니다." }
+
+    AdoptionCandidate:
+      type: object
+      required: [slot, source, breed, temperament, ageMonths]
+      properties:
+        slot: { type: integer, description: 입양할 때 보내는 번호 }
+        source: { type: string, description: 이 세트를 뽑은 장소 }
+        breed: { type: string }
+        temperament: { type: [string, "null"], description: "`null`이면 나이별 기본 성격" }
+        ageMonths: { type: integer }
 
     MoodState:
       type: object

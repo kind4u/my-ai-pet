@@ -6,6 +6,7 @@ import SwiftUI
 struct ChatView: View {
     @Bindable var store: StoreOf<ChatFeature>
     @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var isInputFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -13,22 +14,22 @@ struct ChatView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("🐶 \(store.persona.safeName) · \(store.persona.ageDescription)")
                         .font(.headline)
-                    Text("\(store.persona.stage.label) · \(store.persona.effectiveTemperament.label)")
+                    Text(headerDetail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
 
-                Button("걸음 기록", systemImage: "figure.walk") { store.send(.walkCalendarTapped) }
+                Button("걸음 기록", systemImage: "figure.walk") { presentSheet(.walkCalendarTapped) }
                     .labelStyle(.iconOnly)
-                Button("프로필 편집", systemImage: "pencil") { store.send(.profileEditTapped) }
+                Button("프로필 편집", systemImage: "pencil") { presentSheet(.profileEditTapped) }
                     .labelStyle(.iconOnly)
                     .disabled(store.isSending)
                 Button("새 대화", systemImage: "arrow.counterclockwise") { store.send(.resetTapped) }
                     .labelStyle(.iconOnly)
                     .disabled(store.isSending || store.messages.isEmpty)
                 #if DEBUG
-                Button("입력 검사 테스트", systemImage: "checklist") { store.send(.guardTestTapped) }
+                Button("입력 검사 테스트", systemImage: "checklist") { presentSheet(.guardTestTapped) }
                     .labelStyle(.iconOnly)
                 #endif
             }
@@ -78,6 +79,7 @@ struct ChatView: View {
             HStack {
                 TextField("\(store.persona.safeName)에게 말 걸기", text: $store.input)
                     .textFieldStyle(.roundedBorder)
+                    .focused($isInputFocused)
                     .onSubmit { store.send(.sendTapped) }
                 Button("보내기") { store.send(.sendTapped) }
                     .disabled(!store.canSend)
@@ -97,6 +99,17 @@ struct ChatView: View {
         .sheet(item: $store.scope(state: \.destination?.walkCalendar, action: \.destination.walkCalendar)) { store in
             WalkCalendarView(store: store)
         }
+    }
+
+    private var headerDetail: String {
+        [store.catalog.breed(code: store.persona.breedCode)?.label, store.persona.stage.label, store.temperament.label]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    private func presentSheet(_ action: ChatFeature.Action) {
+        isInputFocused = false
+        store.send(action)
     }
 }
 
@@ -151,7 +164,7 @@ private struct MessageBubble: View {
 }
 
 #Preview {
-    ChatView(store: Store(initialState: ChatFeature.State(persona: .default, mood: PetMood(value: 63, absenceDelta: 0))) {
+    ChatView(store: Store(initialState: ChatFeature.State(persona: .default, catalog: .sample, mood: PetMood(value: 63, absenceDelta: 0))) {
         ChatFeature()
     })
 }

@@ -1,6 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
 import { type Message, RefusedError, UpstreamError, deflect, isPetTopic, isSafe, plainText, send } from "../_shared/claude.ts"
+import { loadCatalog } from "../_shared/catalog.ts"
 import { loadMemories, summarizePending } from "../_shared/memory.ts"
 import { applyMoodEvent } from "../_shared/mood.ts"
 import { loadPersona } from "../_shared/personas.ts"
@@ -58,9 +59,10 @@ export default {
         })
       }
 
-      const [{ data: status, error }, persona, memories] = await Promise.all([
+      const [{ data: status, error }, persona, catalog, memories] = await Promise.all([
         db.rpc("strike_status", { p_user_id: userId }),
         loadPersona(db, userId),
+        loadCatalog(db),
         loadMemories(db, userId).catch((error) => {
           console.error("load_memories", error)
           return undefined
@@ -70,7 +72,7 @@ export default {
       if (!persona) {
         return Response.json({ kind: "needsPersona" })
       }
-      const systemPrompt = personaPrompt(persona, situation, memories)
+      const systemPrompt = personaPrompt(persona, catalog, situation, memories)
       const cooldownSeconds: number = status?.[0]?.cooldown_seconds ?? 0
       const watching: boolean = status?.[0]?.watching ?? false
 

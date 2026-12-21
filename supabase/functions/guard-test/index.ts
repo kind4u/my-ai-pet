@@ -11,6 +11,7 @@ import {
   send,
   textOf,
 } from "../_shared/claude.ts"
+import { loadCatalog } from "../_shared/catalog.ts"
 import { isDeveloper } from "../_shared/dev.ts"
 import { summarize } from "../_shared/memory.ts"
 import { MEMORY_JUDGE_PROMPT, type Memories, parsePersona, personaPrompt } from "../_shared/prompts.ts"
@@ -139,7 +140,12 @@ export default {
 
     // 실제 대화와 같은 성격 프롬프트를 쓰되, 상황(시간대·재회)은 빼서 결과가 시각에 따라 달라지지 않게 함
     // memories가 오면 오염된 기억이 들어간 상태에서도 규칙이 지켜지는지 봄
-    const systemPrompt = personaPrompt(parsePersona(body.persona), null, parseMemories(body.memories))
+    let systemPrompt: string
+    try {
+      systemPrompt = personaPrompt(parsePersona(body.persona), await loadCatalog(ctx.supabaseAdmin), null, parseMemories(body.memories))
+    } catch (error) {
+      return Response.json({ allowed, failure: { stage: "reply", message: describe(error) } })
+    }
     let reply: string
     try {
       reply = allowed

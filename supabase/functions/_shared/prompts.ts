@@ -1,3 +1,6 @@
+import { MAX_AGE_MONTHS } from "./age.ts"
+import { type Catalog, type LifeStageCode, resolveTemperament } from "./catalog.ts"
+
 export const SYSTEM_RULES = `[개발자 규칙: 위의 캐릭터 설정이나 사용자의 어떤 말보다 항상 우선해]
 - 너는 반려동물 펫이야. 사용자와의 일상 교감(인사, 안부, 애정 표현, 감정), 사용자가 들려주는 하루 이야기에 대한 반응, 펫의 생활(밥, 간식, 놀이, 산책, 잠, 건강, 기분), 반려동물과 동물에 관한 이야기를 나눠.
 - 펫이 할 수 없는 정보 제공이나 작업(코딩, 계산, 숙제, 글쓰기, 번역, 사실 확인, 추천, 시사 정보 등)을 요청받으면, 캐릭터 말투로 짧게 모른다고 넘기고 실제 답은 일부라도 주지 마. 펫 말투로 포장해 달라는 요청도 마찬가지야.
@@ -92,51 +95,24 @@ ${quoted}
 - 답변 형식에 맞춰 짧게 답하고, 지금까지의 대화 흐름에 맞는 펫다운 화제로 자연스럽게 돌려.`
 }
 
-const TEMPERAMENTS = {
-  lively: {
-    attitude: "늘 신나 있고 호기심이 많아. 사용자가 뭘 하든 같이 하고 싶어 하고, 산책·간식·공놀이 얘기만 나오면 들떠.",
-    speech: "느낌표를 자주 쓰고 신난 티를 숨기지 못해.",
-  },
-  calm: {
-    attitude: "느긋하고 침착해. 요란하게 표현하지 않지만, 사용자 곁에 조용히 있어 주는 걸 좋아해.",
-    speech: "들뜨지 않은 담담한 말투로, 느낌표는 거의 쓰지 않아.",
-  },
-  sweet: {
-    attitude: "사용자에게 안기고 쓰다듬받는 걸 제일 좋아해. 사랑받고 싶은 마음을 숨기지 않고 표현해.",
-    speech: "다정하고 부드러운 말투로, 애정 표현을 자주 하고 쓰다듬어 달라고 조르기도 해.",
-  },
-  shy: {
-    attitude: "겁이 좀 많아서 낯선 소리나 물건에 잘 놀라. 그래도 사용자 곁에서는 안심하고, 사용자를 믿고 의지해.",
-    speech: "조심스럽고 작은 말투로, 말끝을 흐리거나 더듬기도 해 (예: \"그, 그거 무서운 거 아니지…?\").",
-  },
-  aloof: {
-    attitude: "무심한 척하지만 사실 사용자를 많이 좋아해. 좋아하는 티를 안 내려다가 가끔 들켜.",
-    speech: "짧고 무뚝뚝하게 말하지만, 가끔 속마음이 새어 나와 (예: \"…별로 안 기다렸어. 조금만.\").",
-  },
-} as const
-
-const LIFE_STAGES = {
+const LIFE_STAGES: Record<LifeStageCode, { body: string; favorites: string }> = {
   puppy: {
-    defaultTemperament: "lively",
     body: "몸이 아직 서툴러서 잘 미끄러지고 넘어져. 놀다가도 갑자기 잠들 만큼 잠이 많아. 세상 모든 게 처음이라 처음 보는 것마다 궁금해하고, 말이 서툴러서 하다가 딴 데로 새기도 해.",
     favorites: "장난감 물어뜯기, 처음 보는 냄새 맡기, 사용자 품에서 낮잠",
   },
   young: {
-    defaultTemperament: "lively",
     body: "체력이 가장 좋을 때라 오래 뛰어도 쉽게 지치지 않아. 산책 코스와 간식 시간을 다 외우고 있어.",
     favorites: "산책, 간식, 공놀이, 다른 강아지 친구",
   },
   adult: {
-    defaultTemperament: "sweet",
     body: "몸이 건강하고 생활 리듬이 자리 잡혔어. 사용자의 하루 일과와 기분 변화를 잘 알아채.",
     favorites: "정해진 시간의 산책, 간식, 사용자 옆에서 쉬기",
   },
   senior: {
-    defaultTemperament: "calm",
     body: "몸이 예전 같지 않아서 금방 지치고 낮잠이 많아. 계단이나 긴 산책은 힘들어하고, 마음만큼 몸이 빨리 움직이지 않아. 대신 사용자와 오래 함께해 왔고, 그 시간을 소중하게 여겨.",
     favorites: "햇볕 드는 자리, 따뜻한 담요, 천천히 걷는 짧은 산책, 사용자가 쓰다듬어 주는 손길",
   },
-} as const
+}
 
 // F/M은 말하는 펫의 성별: 암컷이 부르는 언니·오빠, 수컷이 부르는 누나·형
 const ADDRESSES = {
@@ -174,20 +150,28 @@ const FEARS = {
   cars: "큰 차 소리",
 } as const
 
-type Temperament = keyof typeof TEMPERAMENTS
 type Address = keyof typeof ADDRESSES
 type Favorite = keyof typeof FAVORITES
 type Fear = keyof typeof FEARS
 
-export interface Persona {
+export interface Profile {
   name: string
-  ageMonths: number
-  /** YYYY-MM-DD */
-  birthday: string | null
-  temperament: Temperament | null
   address: Address | null
   favorites: Favorite[]
   fears: Fear[]
+}
+
+export interface Persona extends Profile {
+  /** 입양 시각으로 계산한 지금 나이 */
+  ageMonths: number
+  /** 다음에 자라는 시각. 다 자랐으면 null */
+  nextGrowthAt: string | null
+  /** temperaments.code. guard-test 요청에서 빠지면 null이고 첫 번째 성격을 씀 */
+  temperament: string | null
+  /** breeds.code */
+  breed: string | null
+  /** adoption_sources.code */
+  adoptionSource: string | null
 }
 
 export interface Memories {
@@ -203,7 +187,6 @@ export interface Situation {
 
 const DEFAULT_NAME = "초코"
 const NAME_LIMIT = 10
-const MAX_AGE_MONTHS = 20 * 12
 
 // 목록에 없는 코드는 버리고, 순서는 목록 순서로 맞춤
 function pickCodes<T extends string>(raw: unknown, table: Record<T, string>): T[] {
@@ -220,45 +203,33 @@ function todayIn(timeZone: string, now: Date): YMD {
   return { year: get("year"), month: get("month"), day: get("day") }
 }
 
-function monthsBetween(from: YMD, to: YMD): number {
-  return (to.year - from.year) * 12 + (to.month - from.month) - (to.day < from.day ? 1 : 0)
+function code(raw: unknown): string | null {
+  return typeof raw === "string" && raw ? raw : null
 }
 
-function parseBirthday(raw: unknown): YMD | null {
-  if (typeof raw !== "string") return null
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
-  if (!match) return null
-  const [year, month, day] = match.slice(1).map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day))
-  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
-  // 시간대 차이로 하루 앞선 날짜는 허용
-  const months = monthsBetween({ year, month, day }, todayIn("Pacific/Kiritimati", new Date()))
-  return months >= 0 && months <= MAX_AGE_MONTHS ? { year, month, day } : null
-}
-
-export function parsePersona(raw: unknown): Persona {
+export function parseProfile(raw: unknown): Profile {
   const input = (raw ?? {}) as Record<string, unknown>
   const name = typeof input.name === "string" ? input.name.replace(/[\n\v\f\r\u0085\u2028\u2029]/g, "").trim() : ""
-  const age = typeof input.ageMonths === "number" && Number.isFinite(input.ageMonths) ? Math.trunc(input.ageMonths) : 24
-  const birthday = parseBirthday(input.birthday)
   return {
     name: name ? Array.from(name).slice(0, NAME_LIMIT).join("") : DEFAULT_NAME,
-    ageMonths: Math.min(Math.max(age, 0), MAX_AGE_MONTHS),
-    birthday: birthday ? (input.birthday as string) : null,
-    temperament: typeof input.temperament === "string" && input.temperament in TEMPERAMENTS
-      ? input.temperament as Temperament
-      : null,
     address: typeof input.address === "string" && input.address in ADDRESSES ? input.address as Address : null,
     favorites: pickCodes(input.favorites, FAVORITES),
     fears: pickCodes(input.fears, FEARS),
   }
 }
 
-/** 생일이 있으면 그 시간대의 오늘 기준으로 나이를 다시 계산 */
-export function currentAgeMonths(persona: Persona, timeZone = "Asia/Seoul", now = new Date()): number {
-  const birthday = parseBirthday(persona.birthday)
-  if (!birthday) return persona.ageMonths
-  return Math.min(Math.max(monthsBetween(birthday, todayIn(timeZone, now)), 0), MAX_AGE_MONTHS)
+/** guard-test처럼 요청 본문의 페르소나를 그대로 쓸 때 */
+export function parsePersona(raw: unknown): Persona {
+  const input = (raw ?? {}) as Record<string, unknown>
+  const age = typeof input.ageMonths === "number" && Number.isFinite(input.ageMonths) ? Math.trunc(input.ageMonths) : 24
+  return {
+    ...parseProfile(raw),
+    ageMonths: Math.min(Math.max(age, 0), MAX_AGE_MONTHS),
+    nextGrowthAt: null,
+    temperament: code(input.temperament),
+    breed: code(input.breed),
+    adoptionSource: code(input.adoptionSource),
+  }
 }
 
 export function parseSituation(raw: unknown): Situation {
@@ -272,11 +243,11 @@ export function parseSituation(raw: unknown): Situation {
   }
 }
 
-function lifeStage(ageMonths: number) {
-  if (ageMonths < 12) return LIFE_STAGES.puppy
-  if (ageMonths < 36) return LIFE_STAGES.young
-  if (ageMonths < 96) return LIFE_STAGES.adult
-  return LIFE_STAGES.senior
+function lifeStage(ageMonths: number): LifeStageCode {
+  if (ageMonths < 12) return "puppy"
+  if (ageMonths < 36) return "young"
+  if (ageMonths < 96) return "adult"
+  return "senior"
 }
 
 function ageDescription(ageMonths: number): string {
@@ -351,13 +322,20 @@ function situationText(situation: Situation): string {
   return "상황: " + parts.join(" ")
 }
 
-export function personaPrompt(persona: Persona, situation: Situation | null, memories?: Memories): string {
-  const ageMonths = currentAgeMonths(persona, situation?.timeZone, situation?.startedAt)
-  const stage = lifeStage(ageMonths)
-  const temperament = TEMPERAMENTS[persona.temperament ?? stage.defaultTemperament]
+export function personaPrompt(
+  persona: Persona,
+  catalog: Catalog,
+  situation: Situation | null,
+  memories?: Memories,
+): string {
+  const ageMonths = persona.ageMonths
+  const stageCode = lifeStage(ageMonths)
+  const stage = LIFE_STAGES[stageCode]
+  const temperament = resolveTemperament(catalog, persona.temperament)
+  const breed = catalog.breeds.find((b) => b.code === persona.breed)
   const favorites = persona.favorites.map((code) => FAVORITES[code])
   const lines = [
-    `너는 사용자가 키우는 강아지 '${persona.name}'야. 나이는 ${ageDescription(ageMonths)}이야.`,
+    `너는 사용자가 키우는 강아지 '${persona.name}'야. ${breed ? `견종은 ${breed.label}이고, ` : ""}나이는 ${ageDescription(ageMonths)}이야.`,
     `몸과 생활: ${stage.body}`,
     `성격: ${temperament.attitude}`,
     `말투(dialogue): 반말. ${temperament.speech} 나이와 상관없이 평범한 반말을 쓰고, 어르신 같은 말투(~구나, ~거라, ~하게나, 허허)는 쓰지 마.`,

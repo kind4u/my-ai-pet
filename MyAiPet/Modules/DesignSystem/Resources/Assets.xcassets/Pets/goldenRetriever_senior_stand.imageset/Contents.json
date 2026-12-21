@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "goldenRetriever_senior_stand.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

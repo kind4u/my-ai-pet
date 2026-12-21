@@ -78,6 +78,8 @@ public struct GuardTestFeature: Sendable {
         var moodDraft = 50.0
         var isSettingMood = false
         var moodError: String?
+        var isResettingAdoption = false
+        var adoptionResetError: String?
         var mode = Mode.input
         var testSetOnly = true
         var allCases: [GuardTestCase] = []
@@ -109,6 +111,8 @@ public struct GuardTestFeature: Sendable {
         case closeTapped
         case setMoodTapped
         case moodSetResponse(Result<PetMood, any Error>)
+        case resetAdoptionConfirmed
+        case adoptionResetResponse(Result<Void, any Error>)
         case runTapped
         case progressed
         case inputFinished([GuardTestResult])
@@ -119,11 +123,13 @@ public struct GuardTestFeature: Sendable {
 
         public enum Delegate {
             case moodChanged(PetMood)
+            case adoptionReset
         }
     }
 
     @Dependency(\.devToolsRepository) var devToolsRepository
     @Dependency(\.moodRepository) var moodRepository
+    @Dependency(\.personaRepository) var personaRepository
     @Dependency(\.dismiss) var dismiss
 
     public var body: some ReducerOf<Self> {
@@ -157,6 +163,22 @@ public struct GuardTestFeature: Sendable {
             case .moodSetResponse(.failure(let error)):
                 state.isSettingMood = false
                 state.moodError = "바꾸지 못했어요: \(error)"
+                return .none
+
+            case .resetAdoptionConfirmed:
+                state.isResettingAdoption = true
+                state.adoptionResetError = nil
+                return .run { send in
+                    await send(.adoptionResetResponse(Result { try await personaRepository.resetForTesting() }))
+                }
+
+            case .adoptionResetResponse(.success):
+                state.isResettingAdoption = false
+                return .send(.delegate(.adoptionReset))
+
+            case .adoptionResetResponse(.failure(let error)):
+                state.isResettingAdoption = false
+                state.adoptionResetError = "지우지 못했어요: \(error)"
                 return .none
 
             case .runTapped:

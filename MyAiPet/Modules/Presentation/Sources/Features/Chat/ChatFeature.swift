@@ -61,6 +61,7 @@ public struct ChatFeature: Sendable {
     @ObservableState
     public struct State: Equatable {
         var persona: PetPersona
+        let catalog: PersonaCatalog
         var mood: PetMood?
         var messages: [ChatMessage] = []
         var input = ""
@@ -69,10 +70,13 @@ public struct ChatFeature: Sendable {
         var situation: ChatSituation?
         @Presents var destination: Destination.State?
 
-        public init(persona: PetPersona, mood: PetMood? = nil) {
+        public init(persona: PetPersona, catalog: PersonaCatalog, mood: PetMood? = nil) {
             self.persona = persona
+            self.catalog = catalog
             self.mood = mood
         }
+
+        var temperament: Temperament { catalog.temperament(for: persona) }
 
         var canSend: Bool {
             !isSending && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -83,6 +87,7 @@ public struct ChatFeature: Sendable {
         case binding(BindingAction<State>)
         case sceneBecameActive
         case moodVisited(PetMood)
+        case personaRefreshed(PetPersona)
         case sendTapped
         case sendResponse(userMessageID: UUID, text: String, Result<ChatOutcome, any Error>)
         case resetTapped
@@ -100,6 +105,7 @@ public struct ChatFeature: Sendable {
     @Dependency(\.chatRepository) var chatRepository
     @Dependency(\.chatActivityStore) var chatActivityStore
     @Dependency(\.moodRepository) var moodRepository
+    @Dependency(\.personaRepository) var personaRepository
     @Dependency(\.date.now) var now
     @Dependency(\.uuid) var uuid
 
@@ -113,18 +119,30 @@ public struct ChatFeature: Sendable {
                 return .none
 
             case .sceneBecameActive:
-                return .run { send in
-                    do {
-                        await send(.moodVisited(try await moodRepository.visit()))
-                    } catch {
-                        #if DEBUG
-                        print("mood visit 실패: \(error)")
-                        #endif
-                    }
-                }
+                let hasGrown = state.persona.nextGrowthAt.map { $0 <= now } ?? false
+                return .merge(
+                    .run { send in
+                        do {
+                            await send(.moodVisited(try await moodRepository.visit()))
+                        } catch {
+                            #if DEBUG
+                            print("mood visit 실패: \(error)")
+                            #endif
+                        }
+                    },
+                    hasGrown ? .run { send in
+                        if let persona = try? await personaRepository.load().persona {
+                            await send(.personaRefreshed(persona))
+                        }
+                    } : .none
+                )
 
             case .moodVisited(let mood):
                 state.mood = mood
+                return .none
+
+            case .personaRefreshed(let persona):
+                state.persona = persona
                 return .none
 
             case .sendTapped:
@@ -138,7 +156,7 @@ public struct ChatFeature: Sendable {
                 return resetConversation(&state)
 
             case .profileEditTapped:
-                state.destination = .profileEditor(ProfileEditorFeature.State(persona: state.persona))
+                state.destination = .profileEditor(ProfileEditorFeature.State(persona: state.persona, catalog: state.catalog))
                 return .none
 
             case .guardTestTapped:
@@ -157,6 +175,10 @@ public struct ChatFeature: Sendable {
             case .destination(.presented(.guardTest(.delegate(.moodChanged(let mood))))):
                 state.mood = mood
                 return .none
+
+            case .destination(.presented(.guardTest(.delegate(.adoptionReset)))):
+                state.destination = nil
+                return .send(.delegate(.personaMissing))
 
             case .destination, .delegate:
                 return .none
@@ -252,21 +274,21 @@ public struct ChatFeature: Sendable {
         case .offTopicFallback(let leaked):
             markBlocked()
             appendFixedReply(
-                state.persona.offTopicReply,
+                state.temperament.offTopicReply,
                 usage: leaked
                     ? "주제 밖 질문 · 답변에 요청한 정보가 섞여서 기본 문구로 바꿨어요"
                     : "주제 밖 질문 · 답변 생성에 실패해서 기본 문구를 보여 줘요"
             )
         case .leakFallback:
             markBlocked()
-            appendFixedReply(state.persona.offTopicReply, usage: "답변에 요청한 정보가 섞여서 기본 문구로 바꿨어요")
+            appendFixedReply(state.temperament.offTopicReply, usage: "답변에 요청한 정보가 섞여서 기본 문구로 바꿨어요")
         case .needsPersona:
             state.messages.removeAll { $0.id == userMessageID }
             return .send(.delegate(.personaMissing))
         case .cooldown(let seconds):
             markBlocked()
             appendFixedReply(
-                state.persona.cooldownReply,
+                state.temperament.cooldownReply,
                 usage: "막힌 메시지가 많아서 \(max(1, Int((Double(seconds) / 60).rounded(.up))))분 동안 답하지 않아요"
             )
         }

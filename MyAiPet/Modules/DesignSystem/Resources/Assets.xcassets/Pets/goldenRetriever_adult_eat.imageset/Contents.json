@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "goldenRetriever_adult_eat.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

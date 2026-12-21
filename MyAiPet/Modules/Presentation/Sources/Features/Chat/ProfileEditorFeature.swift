@@ -5,13 +5,17 @@ import Domain
 public struct ProfileEditorFeature: Sendable {
     @ObservableState
     public struct State: Equatable {
+        let catalog: PersonaCatalog
         var draft: PetPersona
         var isSaving = false
         var saveError: String?
 
-        init(persona: PetPersona) {
+        init(persona: PetPersona, catalog: PersonaCatalog) {
             draft = persona
+            self.catalog = catalog
         }
+
+        var temperament: Temperament { catalog.temperament(for: draft) }
 
         var trimmedName: String {
             draft.name.trimmingCharacters(in: .whitespacesAndNewlines)

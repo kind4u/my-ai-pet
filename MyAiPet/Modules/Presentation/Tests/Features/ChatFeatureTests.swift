@@ -96,10 +96,21 @@ struct ChatFeatureTests {
         await store.receive(\.delegate)
     }
 
+    @Test("대화가 막히면 고른 성격의 고정 대사를 목록에서 꺼내 보여 준다")
+    func send_whenCooldown_showsTemperamentReply() async {
+        let store = makeStore(input: "안녕", temperamentCode: "aloof") { _, _ in .cooldown(seconds: 90) }
+        store.exhaustivity = .off
+
+        await store.send(.sendTapped)
+        await store.receive(\.sendResponse)
+
+        #expect(store.state.messages.last?.segments.first?.text == PersonaCatalog.sample.temperament(code: "aloof")?.cooldownReply)
+    }
+
     @Test("대화가 있을 때 새 대화를 시작하면, 대화를 비우고 요약을 요청한다")
     func reset_withMessages_requestsSummary() async {
         let summarized = LockIsolated(0)
-        var state = ChatFeature.State(persona: .default)
+        var state = ChatFeature.State(persona: .default, catalog: .sample)
         state.messages = [ChatMessage(id: UUID(0), role: .user, text: "안녕")]
         state.situation = ChatSituation(conversationId: UUID(1), now: now, lastChatAt: nil)
         let store = TestStore(initialState: state) {
@@ -117,10 +128,13 @@ struct ChatFeatureTests {
 
     private func makeStore(
         input: String,
+        temperamentCode: String? = nil,
         activity: ChatActivityStore = InMemoryChatActivityStore(),
         send: @escaping @Sendable ([ChatMessage], ChatSituation) async throws -> ChatOutcome
     ) -> TestStoreOf<ChatFeature> {
-        var state = ChatFeature.State(persona: .default)
+        var persona = PetPersona.default
+        persona.temperamentCode = temperamentCode
+        var state = ChatFeature.State(persona: persona, catalog: .sample)
         state.input = input
         return TestStore(initialState: state) {
             ChatFeature()

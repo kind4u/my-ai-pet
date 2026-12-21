@@ -5,12 +5,24 @@ import IssueReporting
 public struct UnimplementedPersonaRepository: PersonaRepository {
     public init() {}
 
-    public func load() async throws -> PetPersona? {
+    public func load() async throws -> PersonaSnapshot {
         throw unimplementedFailure("PersonaRepository.load")
     }
 
     public func save(_ persona: PetPersona) async throws -> PetPersona {
         throw unimplementedFailure("PersonaRepository.save")
+    }
+
+    public func drawCandidates(source: String) async throws -> [AdoptionCandidate] {
+        throw unimplementedFailure("PersonaRepository.drawCandidates")
+    }
+
+    public func adopt(slot: Int, profile: PetPersona) async throws -> PetPersona {
+        throw unimplementedFailure("PersonaRepository.adopt")
+    }
+
+    public func resetForTesting() async throws {
+        throw unimplementedFailure("PersonaRepository.resetForTesting")
     }
 }
 

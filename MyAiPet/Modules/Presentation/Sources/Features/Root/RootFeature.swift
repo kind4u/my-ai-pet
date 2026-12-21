@@ -38,7 +38,7 @@ public struct RootFeature: Sendable {
     public enum Action {
         case task
         case retryTapped
-        case loaded(Result<PetPersona?, any Error>)
+        case loaded(Result<PersonaSnapshot, any Error>)
         case onboarding(PersonaOnboardingFeature.Action)
         case chat(ChatFeature.Action)
     }
@@ -59,24 +59,25 @@ public struct RootFeature: Sendable {
                 state = .loading
                 return .none
 
-            case .loaded(.success(let persona?)):
-                state = .chat(ChatFeature.State(persona: persona))
-                return .none
-
-            case .loaded(.success(nil)):
-                state = .onboarding(PersonaOnboardingFeature.State())
+            case .loaded(.success(let snapshot)):
+                if let persona = snapshot.persona {
+                    state = .chat(ChatFeature.State(persona: persona, catalog: snapshot.catalog))
+                } else {
+                    state = .onboarding(PersonaOnboardingFeature.State(catalog: snapshot.catalog, candidates: snapshot.candidates))
+                }
                 return .none
 
             case .loaded(.failure):
                 state = .failed
                 return .none
 
-            case .onboarding(.delegate(.finished(let persona))):
-                state = .chat(ChatFeature.State(persona: persona))
+            case .onboarding(.delegate(.finished(let persona, let catalog))):
+                state = .chat(ChatFeature.State(persona: persona, catalog: catalog))
                 return .none
 
             case .chat(.delegate(.personaMissing)):
-                state = .onboarding(PersonaOnboardingFeature.State())
+                guard case .chat(let chat) = state else { return .none }
+                state = .onboarding(PersonaOnboardingFeature.State(catalog: chat.catalog))
                 return .none
 
             case .onboarding, .chat:
