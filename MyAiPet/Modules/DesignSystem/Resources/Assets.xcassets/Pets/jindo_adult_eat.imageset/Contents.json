@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "jindo_adult_eat.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

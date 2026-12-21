@@ -30,14 +30,6 @@ struct PetImage: View {
     }
 
     static func assetName(breed: String, stage: LifeStage, pose: PetPose) -> String {
-        "\(breed)_\(assetStage(stage))_\(pose.rawValue)"
-    }
-
-    /// 이미지 파일은 young 단계를 juvenile로 써요.
-    private static func assetStage(_ stage: LifeStage) -> String {
-        switch stage {
-        case .young: "juvenile"
-        default: stage.rawValue
-        }
+        "\(breed)_\(stage.rawValue)_\(pose.rawValue)"
     }
 }

@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "chihuahua_senior_eat.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

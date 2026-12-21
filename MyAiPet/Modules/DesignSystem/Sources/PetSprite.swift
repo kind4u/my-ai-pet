@@ -6,3 +6,10 @@ public enum PetSprite {
         UIImage(named: name, in: .module, with: nil)
     }
 }
+
+/// 입양 장소 건물 이미지예요. `Buildings` 에셋 폴더에 서버의 입양 장소 코드 이름으로 들어 있어요.
+public enum BuildingSprite {
+    public static func image(sourceCode: String) -> UIImage? {
+        UIImage(named: "Buildings/\(sourceCode)", in: .module, with: nil)
+    }
+}
