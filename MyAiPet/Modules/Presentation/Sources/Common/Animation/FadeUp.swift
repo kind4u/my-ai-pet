@@ -13,8 +13,11 @@ private struct FadeUp: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .transaction { $0.animation = nil }
             .opacity(isRevealed ? 1 : 0)
-            .offset(y: isRevealed || reduceMotion ? 0 : Self.offset)
+            .visualEffect { [lift = isRevealed || reduceMotion ? 0 : Self.offset] content, _ in
+                content.offset(y: lift)
+            }
             .animation(.easeOut(duration: Self.duration).delay(Double(order) * Self.stagger), value: isRevealed)
             .onAppear { isRevealed = true }
     }
