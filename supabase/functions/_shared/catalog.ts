@@ -30,6 +30,19 @@ export interface AdoptionSource {
   minAgeMonths: number
   maxAgeMonths: number
   rehomable: boolean
+  /** 정확한 확률 대신 내려 주는 등급 */
+  specialChance: SpecialChance
+}
+
+export type SpecialChance = "high" | "slightlyHigh" | "normal" | "low"
+
+/** 후보 세트에 특별 견종이 한 마리라도 나올 확률로 등급을 정함 */
+export function specialChance(rate: number, candidateCount: number): SpecialChance {
+  const chance = 1 - Math.pow(1 - rate, candidateCount)
+  if (chance >= 0.35) return "high"
+  if (chance >= 0.2) return "slightlyHigh"
+  if (chance >= 0.1) return "normal"
+  return "low"
 }
 
 export interface Catalog {
@@ -45,7 +58,7 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
       .order("sort_order"),
     db.from("breeds").select("code, label, size, is_special").order("label"),
     db.from("adoption_sources")
-      .select("code, label, description, candidate_count, min_age_months, max_age_months, rehomable")
+      .select("code, label, description, candidate_count, min_age_months, max_age_months, rehomable, special_rate")
       .order("sort_order"),
   ])
   for (const { error } of [temperaments, breeds, sources]) {
@@ -82,6 +95,7 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
       minAgeMonths: row.min_age_months,
       maxAgeMonths: row.max_age_months,
       rehomable: row.rehomable,
+      specialChance: specialChance(Number(row.special_rate), row.candidate_count),
     })),
   }
 }

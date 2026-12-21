@@ -73,12 +73,12 @@ struct PersonaOnboardingView: View {
             Text("장소마다 만날 수 있는 아이가 달라요. 한 번 고르면 바꿀 수 없어요.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            ForEach(store.catalog.adoptionSources) { source in
-                OptionRow(
-                    title: source.label,
-                    detail: sourceDetail(source),
-                    isSelected: store.sourceCode == source.code
-                ) { store.send(.sourceSelected(source.code)) }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(store.catalog.adoptionSources) { source in
+                    SourceCard(source: source, isSelected: store.sourceCode == source.code) {
+                        store.send(.sourceSelected(source.code))
+                    }
+                }
             }
 
         case .candidate:
@@ -148,11 +148,6 @@ struct PersonaOnboardingView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
-    }
-
-    private func sourceDetail(_ source: AdoptionSource) -> String {
-        let ages = "\(LifeStage.ageDescription(source.ageRange.lowerBound))~\(LifeStage.ageDescription(source.ageRange.upperBound))"
-        return "\(source.description)\n후보 \(source.candidateCount)마리 · \(ages)"
     }
 
     private var optionalHint: some View {

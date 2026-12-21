@@ -117,6 +117,20 @@ public struct Breed: Equatable, Identifiable, Sendable {
 }
 
 public struct AdoptionSource: Equatable, Identifiable, Sendable {
+    /// 특별 견종이 나올 가능성이에요. 정확한 확률은 서버만 알아요.
+    public enum SpecialChance: String, Sendable {
+        case high, slightlyHigh, normal, low
+
+        public var label: String {
+            switch self {
+            case .high: "높음"
+            case .slightlyHigh: "약간 높음"
+            case .normal: "보통"
+            case .low: "낮음"
+            }
+        }
+    }
+
     public let code: String
     public let label: String
     public let description: String
@@ -124,16 +138,26 @@ public struct AdoptionSource: Equatable, Identifiable, Sendable {
     public let ageRange: ClosedRange<Int>
     /// false면 입양한 뒤 파양할 수 없어요.
     public let rehomable: Bool
+    public let specialChance: SpecialChance
 
     public var id: String { code }
 
-    public init(code: String, label: String, description: String, candidateCount: Int, ageRange: ClosedRange<Int>, rehomable: Bool) {
+    public init(
+        code: String,
+        label: String,
+        description: String,
+        candidateCount: Int,
+        ageRange: ClosedRange<Int>,
+        rehomable: Bool,
+        specialChance: SpecialChance
+    ) {
         self.code = code
         self.label = label
         self.description = description
         self.candidateCount = candidateCount
         self.ageRange = ageRange
         self.rehomable = rehomable
+        self.specialChance = specialChance
     }
 }
 

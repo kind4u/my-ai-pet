@@ -53,7 +53,8 @@ enum PersonaCatalogDTO {
             description: json["description"]?.stringValue ?? "",
             candidateCount: count,
             ageRange: minAge...maxAge,
-            rehomable: json["rehomable"]?.boolValue ?? true
+            rehomable: json["rehomable"]?.boolValue ?? true,
+            specialChance: json["specialChance"]?.stringValue.flatMap(AdoptionSource.SpecialChance.init(rawValue:)) ?? .normal
         )
     }
 }
