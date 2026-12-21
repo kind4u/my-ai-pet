@@ -2,7 +2,7 @@ import DesignSystem
 import Domain
 import SwiftUI
 
-/// 성격을 이름 대신 수치로 보여 줘요.
+/// 성격을 이름 대신 스펙트럼 위 위치로 보여 줘요.
 struct TemperamentStatsView: View {
     let temperament: Temperament
     var showsAttitude = true
@@ -26,24 +26,44 @@ private struct StatRow: View {
     let stat: TemperamentStat
     let value: Int
 
+    private let handleSize: CGFloat = 16
+
+    private var position: Double {
+        let range = TemperamentStat.range
+        let clamped = min(max(value, range.lowerBound), range.upperBound)
+        return Double(clamped - range.lowerBound) / Double(range.upperBound - range.lowerBound)
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             Text(stat.label)
                 .font(.subheadline)
                 .frame(width: 48, alignment: .leading)
-            HStack(spacing: 4) {
-                ForEach(TemperamentStat.range, id: \.self) { level in
-                    Capsule()
-                        .fill(level <= value ? Brand.accent : Color.gray.opacity(0.2))
-                        .frame(height: 8)
-                }
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Brand.accent.opacity(0.15), Brand.accent],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(height: 8)
+                    .frame(maxHeight: .infinity)
+                    .overlay(alignment: .leading) {
+                        Circle()
+                            .fill(.white)
+                            .overlay(Circle().strokeBorder(Brand.accent, lineWidth: 2))
+                            .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+                            .frame(width: handleSize, height: handleSize)
+                            .offset(x: (proxy.size.width - handleSize) * position)
+                    }
             }
-            Text("\(value)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+            .frame(height: handleSize)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(stat.label) \(value)점, \(TemperamentStat.range.upperBound)점 만점")
+        .accessibilityLabel(stat.label)
+        .accessibilityValue("\(TemperamentStat.range.count)단계 중 \(value)단계")
     }
 }
 
