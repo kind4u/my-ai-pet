@@ -117,7 +117,7 @@ public struct Breed: Equatable, Identifiable, Sendable {
 }
 
 public struct AdoptionSource: Equatable, Identifiable, Sendable {
-    /// 희귀 견종이 나올 가능성이에요. 정확한 확률은 서버만 알아요.
+    /// 희귀 테피가 나올 가능성이에요. 정확한 확률은 서버만 알아요.
     public enum RareChance: String, Sendable {
         case high, slightlyHigh, normal, low
 

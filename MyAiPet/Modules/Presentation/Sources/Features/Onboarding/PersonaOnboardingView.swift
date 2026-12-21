@@ -141,8 +141,8 @@ struct PersonaOnboardingView: View {
                     LabeledContent("무서워하는 것", value: summary(of: store.draft.fears))
                     LabeledContent("호칭", value: store.draft.address?.label ?? "부르지 않음")
                 }
-                if store.candidateSource?.rehomable == false {
-                    Text("보호소에서 데려온 테피는 파양할 수 없어요.")
+                if let source = store.candidateSource, !source.rehomable {
+                    Text("\(source.label)에서 데려온 테피는 파양할 수 없어요.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
